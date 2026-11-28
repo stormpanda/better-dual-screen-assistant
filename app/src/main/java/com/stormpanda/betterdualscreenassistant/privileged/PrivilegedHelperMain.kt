@@ -179,7 +179,12 @@ object PrivilegedHelperMain {
             STATUS_BAR_DISABLE_CLOCK
 
     internal const val WATCHDOG_POLL_INTERVAL_MS = 250L
+    internal const val WATCHDOG_SLEEP_POLL_INTERVAL_MS = 2_000L
+    internal const val WATCHDOG_SLEEP_PAUSED_POLL_INTERVAL_MS = 30_000L
     internal const val RESPAWN_RETRY_INTERVAL_MS = 1500L
+    internal const val RESPAWN_SLEEP_WINDOW_MS = 10 * 60 * 1000L
+    internal const val MAX_SLEEP_RESPAWNS_PER_WINDOW = 5
+    internal val SLEEP_RESPAWN_BACKOFF_MS = longArrayOf(5_000L, 15_000L, 30_000L, 60_000L)
     internal const val RESTART_GRACE_MS = 3000L
     internal const val RAPID_CRASH_UPTIME_THRESHOLD_MS = 3000L
     internal const val MAX_RAPID_CRASHES = 8
@@ -549,6 +554,11 @@ object PrivilegedHelperMain {
         @Volatile
         private var rapidCrashCount: Int = 0
 
+        private val recentSleepRespawnTimestamps = ArrayDeque<Long>()
+
+        @Volatile
+        private var sleepRespawnPaused: Boolean = false
+
         internal var packageInfoOverride: ((String) -> ApplicationInfo?)? = null
         internal var appProcessRunningOverride: ((String) -> Boolean)? = null
         internal var respawnServiceOverride: ((String) -> Unit)? = null
@@ -838,7 +848,7 @@ object PrivilegedHelperMain {
                 clientBinder = null
                 activeClientDeathRecipient = null
             }
-            val now = SystemClock.elapsedRealtime()
+            val now = elapsedRealtimeProvider()
             deathElapsedRealtime = now
             lastRespawnAttemptElapsedMs = 0L
             unregisteredRespawnAttempts = 0
@@ -851,7 +861,12 @@ object PrivilegedHelperMain {
             mainHandler.removeCallbacks(stockSuppressionMonitorRunnable)
             lastVerifiedWindowlessStockPid = -1
             mainHandler.removeCallbacks(watchdogCheckRunnable)
-            mainHandler.postDelayed(watchdogCheckRunnable, WATCHDOG_POLL_INTERVAL_MS)
+            val pollIntervalMs = if (isDeviceInteractiveInternal()) {
+                WATCHDOG_POLL_INTERVAL_MS
+            } else {
+                WATCHDOG_SLEEP_POLL_INTERVAL_MS
+            }
+            mainHandler.postDelayed(watchdogCheckRunnable, pollIntervalMs)
         }
 
         private val watchdogCheckRunnable: Runnable = object : Runnable {
@@ -875,7 +890,21 @@ object PrivilegedHelperMain {
                     return
                 }
 
-                val now = SystemClock.elapsedRealtime()
+                val now = elapsedRealtimeProvider()
+                val interactive = isDeviceInteractiveInternal()
+                val pollIntervalMs = if (interactive) {
+                    WATCHDOG_POLL_INTERVAL_MS
+                } else {
+                    WATCHDOG_SLEEP_POLL_INTERVAL_MS
+                }
+                if (interactive && sleepRespawnPaused) {
+                    recentSleepRespawnTimestamps.clear()
+                    sleepRespawnPaused = false
+                    unregisteredRespawnAttempts = 0
+                    lastRespawnAttemptElapsedMs = 0L
+                    deviceInteractiveHint = true
+                }
+
                 val currentSourceDir = appInfo.sourceDir.orEmpty()
                 val apkUpdated = registeredSourceDir.isNotEmpty() &&
                     currentSourceDir.isNotEmpty() &&
@@ -903,7 +932,7 @@ object PrivilegedHelperMain {
                         exitHelperProcess()
                         return
                     }
-                    mainHandler.postDelayed(this, WATCHDOG_POLL_INTERVAL_MS)
+                    mainHandler.postDelayed(this, pollIntervalMs)
                     return
                 }
 
@@ -920,8 +949,29 @@ object PrivilegedHelperMain {
                         exitHelperProcess()
                         return
                     }
-                    mainHandler.postDelayed(this, WATCHDOG_POLL_INTERVAL_MS)
+                    mainHandler.postDelayed(this, pollIntervalMs)
                     return
+                }
+
+                if (!interactive) {
+                    while (recentSleepRespawnTimestamps.isNotEmpty() &&
+                        (now - recentSleepRespawnTimestamps.first()) >= RESPAWN_SLEEP_WINDOW_MS
+                    ) {
+                        recentSleepRespawnTimestamps.removeFirst()
+                    }
+                    if (recentSleepRespawnTimestamps.size >= MAX_SLEEP_RESPAWNS_PER_WINDOW) {
+                        if (!sleepRespawnPaused) {
+                            sleepRespawnPaused = true
+                            Log.w(
+                                TAG,
+                                "Persistent supervisor pausing sleep respawn for $pkg after " +
+                                    "${recentSleepRespawnTimestamps.size} attempts in window until wake"
+                            )
+                        }
+                        mainHandler.postDelayed(this, WATCHDOG_SLEEP_PAUSED_POLL_INTERVAL_MS)
+                        return
+                    }
+                    sleepRespawnPaused = false
                 }
 
                 // True persistent mode: auto-respawn AssistantForegroundService unless circuit breaker trips.
@@ -939,11 +989,31 @@ object PrivilegedHelperMain {
                     return
                 }
 
-                if (lastRespawnAttemptElapsedMs == 0L ||
-                    (now - lastRespawnAttemptElapsedMs) >= RESPAWN_RETRY_INTERVAL_MS
-                ) {
+                val shouldRespawn = if (interactive) {
+                    lastRespawnAttemptElapsedMs == 0L ||
+                        (now - lastRespawnAttemptElapsedMs) >= RESPAWN_RETRY_INTERVAL_MS
+                } else {
+                    val sleepCount = recentSleepRespawnTimestamps.size
+                    if (sleepCount == 0) {
+                        lastRespawnAttemptElapsedMs == 0L ||
+                            (now - lastRespawnAttemptElapsedMs) >= RESPAWN_RETRY_INTERVAL_MS
+                    } else {
+                        val backoffMs = SLEEP_RESPAWN_BACKOFF_MS[
+                            (sleepCount - 1).coerceAtMost(SLEEP_RESPAWN_BACKOFF_MS.lastIndex)
+                        ]
+                        val lastSleepAttempt = maxOf(
+                            lastRespawnAttemptElapsedMs,
+                            recentSleepRespawnTimestamps.last()
+                        )
+                        (now - lastSleepAttempt) >= backoffMs
+                    }
+                }
+                if (shouldRespawn) {
                     lastRespawnAttemptElapsedMs = now
                     unregisteredRespawnAttempts++
+                    if (!interactive) {
+                        recentSleepRespawnTimestamps.addLast(now)
+                    }
                     val stoppedFlag = (appInfo.flags and ApplicationInfo.FLAG_STOPPED) != 0
                     Log.i(
                         TAG,
@@ -954,7 +1024,7 @@ object PrivilegedHelperMain {
                     performRespawnAssistantService(pkg)
                 }
 
-                mainHandler.postDelayed(this, WATCHDOG_POLL_INTERVAL_MS)
+                mainHandler.postDelayed(this, pollIntervalMs)
             }
         }
 
@@ -1474,7 +1544,8 @@ object PrivilegedHelperMain {
                 mainHandler.removeCallbacks(fpsTrackerMaintenanceRunnable)
                 mainHandler.removeCallbacks(stockSuppressionMonitorRunnable)
                 if (newClient != null) {
-                    lastClientRegisteredElapsedMs = SystemClock.elapsedRealtime()
+                    lastClientRegisteredElapsedMs = elapsedRealtimeProvider()
+                    sleepRespawnPaused = false
                     val recipient = IBinder.DeathRecipient { handleClientBinderDied(newClient) }
                     try {
                         newClient.linkToDeath(recipient, 0)
@@ -1527,6 +1598,8 @@ object PrivilegedHelperMain {
                 mainHandler.removeCallbacks(fpsTrackerMaintenanceRunnable)
                 unregisterFpsListenerInternal()
             } else if (!isShuttingDown) {
+                recentSleepRespawnTimestamps.clear()
+                sleepRespawnPaused = false
                 synchronized(resuppressBackoffLock) {
                     consecutiveResuppressEscapes = 0
                     lastAutoResuppressElapsedMs = Long.MIN_VALUE
@@ -1544,6 +1617,11 @@ object PrivilegedHelperMain {
                         mainHandler.removeCallbacks(fpsTrackerMaintenanceRunnable)
                         mainHandler.post(fpsTrackerMaintenanceRunnable)
                     }
+                } else if (replaceStockPreferred && deathElapsedRealtime > 0L) {
+                    unregisteredRespawnAttempts = 0
+                    lastRespawnAttemptElapsedMs = 0L
+                    mainHandler.removeCallbacks(watchdogCheckRunnable)
+                    mainHandler.post(watchdogCheckRunnable)
                 }
             }
         }
@@ -3265,14 +3343,16 @@ object PrivilegedHelperMain {
 
         private fun isDeviceInteractiveInternal(): Boolean {
             isDeviceInteractiveOverride?.let { return it() }
-            if (!deviceInteractiveHint) return false
-            val pm = powerManagerProxy ?: return true
-            return try {
-                val method = pm.javaClass.getMethod("isInteractive")
-                method.invoke(pm) as? Boolean ?: true
-            } catch (_: Throwable) {
-                true
+            val pm = powerManagerProxy
+            if (pm != null) {
+                try {
+                    val method = pm.javaClass.getMethod("isInteractive")
+                    val interactive = method.invoke(pm) as? Boolean
+                    if (interactive != null) return interactive
+                } catch (_: Throwable) {
+                }
             }
+            return deviceInteractiveHint
         }
 
         private fun ensureTargetTaskFpsSubscriptionInternal() {

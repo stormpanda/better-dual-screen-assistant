@@ -2181,6 +2181,84 @@ class PrivilegedBinderProviderAndHelperTest {
         assertEquals(4, resuppressCount)
     }
 
+    @Test
+    fun `persistent watchdog caps sleep respawns with backoff without tripping circuit breaker and resumes on wake`() {
+        val helperBinder = createAuthorizedHelperBinder()
+        var nowMs = 10_000L
+        var interactive = false
+        var respawnCount = 0
+        var restoreStockCalled = false
+        var exitCalled = false
+
+        val appInfo = ApplicationInfo().apply {
+            packageName = PrivilegedHelperMain.APP_PACKAGE_NAME
+            sourceDir = "/data/app/bdsa/base.apk"
+            enabled = true
+        }
+        helperBinder.elapsedRealtimeProvider = { nowMs }
+        helperBinder.isDeviceInteractiveOverride = { interactive }
+        helperBinder.packageInfoOverride = { appInfo }
+        helperBinder.appProcessRunningOverride = { false }
+        helperBinder.respawnServiceOverride = { respawnCount++ }
+        helperBinder.restoreStockOverride = { restoreStockCalled = true }
+        helperBinder.exitProcessOverride = { exitCalled = true }
+
+        fun advance(totalMs: Long, stepMs: Long = PrivilegedHelperMain.WATCHDOG_SLEEP_POLL_INTERVAL_MS) {
+            var remaining = totalMs
+            while (remaining > 0L) {
+                val chunk = minOf(stepMs, remaining)
+                nowMs += chunk
+                ShadowLooper.idleMainLooper(chunk, TimeUnit.MILLISECONDS)
+                remaining -= chunk
+            }
+        }
+
+        val death = registerMockClientAndCaptureDeathRecipient(helperBinder, replaceStock = true)
+        advance(4_000L, stepMs = 4_000L)
+        death.binderDied()
+
+        // First sleep poll after 2s triggers 1st respawn
+        advance(PrivilegedHelperMain.WATCHDOG_SLEEP_POLL_INTERVAL_MS)
+        assertEquals(1, respawnCount)
+
+        // Backoff[0] = 5s -> at 4s still 1; at 6s triggers 2nd respawn
+        advance(4_000L)
+        assertEquals(1, respawnCount)
+        advance(2_000L)
+        assertEquals(2, respawnCount)
+
+        // Backoff[1] = 15s -> triggers 3rd respawn
+        advance(14_000L)
+        assertEquals(2, respawnCount)
+        advance(2_000L)
+        assertEquals(3, respawnCount)
+
+        // Backoff[2] = 30s -> triggers 4th respawn
+        advance(28_000L)
+        assertEquals(3, respawnCount)
+        advance(2_000L)
+        assertEquals(4, respawnCount)
+
+        // Backoff[3] = 60s -> triggers 5th (MAX_SLEEP_RESPAWNS_PER_WINDOW) respawn
+        advance(58_000L)
+        assertEquals(4, respawnCount)
+        advance(2_000L)
+        assertEquals(5, respawnCount)
+
+        // Subsequent sleep checks pause without tripping the circuit breaker
+        advance(PrivilegedHelperMain.WATCHDOG_SLEEP_PAUSED_POLL_INTERVAL_MS * 3, stepMs = PrivilegedHelperMain.WATCHDOG_SLEEP_PAUSED_POLL_INTERVAL_MS)
+        assertEquals(5, respawnCount)
+        assertFalse(restoreStockCalled)
+        assertFalse(exitCalled)
+
+        // Waking up clears the pause and resumes respawning immediately
+        interactive = true
+        advance(PrivilegedHelperMain.WATCHDOG_SLEEP_PAUSED_POLL_INTERVAL_MS, stepMs = PrivilegedHelperMain.WATCHDOG_SLEEP_PAUSED_POLL_INTERVAL_MS)
+        assertEquals(6, respawnCount)
+        assertFalse(restoreStockCalled)
+        assertFalse(exitCalled)
+    }
+
     private fun registerMockClientAndCaptureDeathRecipient(
         helperBinder: PrivilegedHelperMain.HelperBinder,
         replaceStock: Boolean
@@ -2216,6 +2294,11 @@ class PrivilegedBinderProviderAndHelperTest {
         }
         // Authorize the current test process UID
         uidField.setInt(binder, Binder.getCallingUid().coerceAtLeast(10000))
+        // Clear Robolectric's dummy ShadowServiceManager power proxy so interactive checks use deviceInteractiveHint / override
+        PrivilegedHelperMain.HelperBinder::class.java.getDeclaredField("powerManagerProxy").apply {
+            isAccessible = true
+            set(binder, null)
+        }
         return binder
     }
 }
