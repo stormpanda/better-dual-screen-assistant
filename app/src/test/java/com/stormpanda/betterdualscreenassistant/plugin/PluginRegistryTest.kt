@@ -849,6 +849,42 @@ class PluginRegistryTest {
     }
 
     @Test
+    fun `handleUpdateTile skips state flow emission and disk persistence when state is unchanged`() {
+        installFakeFlatPlugin(packageName = "com.example.noop", tileId = "noop_tile")
+        val registry = PluginRegistry.getInstance(context)
+        val tileKey = BdsaPluginContract.pluginTileKey("com.example.noop", "noop_tile")
+
+        val extras = Bundle().apply {
+            putString(BdsaPluginContract.EXTRA_TILE_ID, "noop_tile")
+            putString(BdsaPluginContract.EXTRA_LABEL, "Status")
+            putBoolean(BdsaPluginContract.EXTRA_SELECTED, true)
+        }
+        assertTrue(registry.handleProviderCall("com.example.noop", BdsaPluginContract.METHOD_UPDATE_TILE, extras).getBoolean(BdsaPluginContract.EXTRA_OK))
+        val firstState = registry.tileRuntimeStates.value[tileKey]
+        assertNotNull(firstState)
+
+        // Advance clock and send identical UPDATE_TILE -> updatedAtMs and snapshot must not change
+        ShadowSystemClock.advanceBy(Duration.ofMillis(50))
+        Thread.sleep(15L)
+        assertTrue(registry.handleProviderCall("com.example.noop", BdsaPluginContract.METHOD_UPDATE_TILE, extras).getBoolean(BdsaPluginContract.EXTRA_OK))
+        val afterDuplicate = registry.tileRuntimeStates.value[tileKey]
+        assertEquals(firstState, afterDuplicate)
+
+        // Changing a field updates runtime state and updatedAtMs
+        ShadowSystemClock.advanceBy(Duration.ofMillis(50))
+        Thread.sleep(15L)
+        val changedExtras = Bundle().apply {
+            putString(BdsaPluginContract.EXTRA_TILE_ID, "noop_tile")
+            putString(BdsaPluginContract.EXTRA_LABEL, "Status 2")
+            putBoolean(BdsaPluginContract.EXTRA_SELECTED, true)
+        }
+        assertTrue(registry.handleProviderCall("com.example.noop", BdsaPluginContract.METHOD_UPDATE_TILE, changedExtras).getBoolean(BdsaPluginContract.EXTRA_OK))
+        val afterChange = registry.tileRuntimeStates.value[tileKey]!!
+        assertEquals("Status 2", afterChange.label)
+        assertTrue(afterChange.updatedAtMs > firstState!!.updatedAtMs)
+    }
+
+    @Test
     fun `formatLiveTimerDuration handles Long MAX_VALUE countdown without overflow`() {
         val (formatted, finished) = BdsaPluginContract.formatLiveTimerDuration(
             baseMs = Long.MAX_VALUE,

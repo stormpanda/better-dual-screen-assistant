@@ -454,4 +454,49 @@ class ScreenOverlayManagerTest {
         assertTrue("BDSA overlay should remain open when opening ClusterTune", manager.isAssistantShowing)
         verify(exactly = 1) { mockRepository.openClusterTuneProfilePicker() }
     }
+
+    @Test
+    fun `onDeviceScreenInteractiveChanged skips duplicate brightness restores until screen wakes again`() {
+        DeviceProfile.testOverride = DeviceProfile.AYN_THOR
+        every { mockRepository.consumePendingBlankedTopLinear() } returns null
+        every { mockRepository.consumePendingBlankedBottomLinear() } returns null
+
+        val manager = ScreenOverlayManager(
+            context = context,
+            repository = mockRepository,
+            telemetryMonitor = mockTelemetryMonitor,
+            overviewProxyClient = mockOverviewProxyClient
+        )
+
+        fun setField(name: String, value: Any?) {
+            ScreenOverlayManager::class.java.getDeclaredField(name).apply {
+                isAccessible = true
+            }.set(manager, value)
+        }
+
+        setField("isTopScreenBlanked", true)
+        setField("isBottomScreenBlanked", true)
+        setField("savedTopBrightnessLinear", 0.35f)
+        setField("savedBottomBrightnessLinear", 0.55f)
+
+        // First screen-off restores both blanked displays once
+        manager.onDeviceScreenInteractiveChanged(false)
+        ShadowLooper.idleMainLooper()
+        verify(exactly = 1) { PrivilegedBridge.setDisplayBrightness(context, 0, 0.35f, false) }
+        verify(exactly = 1) { PrivilegedBridge.setDisplayBrightness(context, 4, 0.55f, false) }
+
+        // Duplicate screen-off does NOT re-send brightness IPCs
+        manager.onDeviceScreenInteractiveChanged(false)
+        ShadowLooper.idleMainLooper()
+        verify(exactly = 1) { PrivilegedBridge.setDisplayBrightness(context, 0, 0.35f, false) }
+        verify(exactly = 1) { PrivilegedBridge.setDisplayBrightness(context, 4, 0.55f, false) }
+
+        // Waking resets the sleep-restore guards so the next screen-off restores once more
+        manager.onDeviceScreenInteractiveChanged(true)
+        ShadowLooper.idleMainLooper()
+        manager.onDeviceScreenInteractiveChanged(false)
+        ShadowLooper.idleMainLooper()
+        verify(exactly = 2) { PrivilegedBridge.setDisplayBrightness(context, 0, 0.35f, false) }
+        verify(exactly = 2) { PrivilegedBridge.setDisplayBrightness(context, 4, 0.55f, false) }
+    }
 }

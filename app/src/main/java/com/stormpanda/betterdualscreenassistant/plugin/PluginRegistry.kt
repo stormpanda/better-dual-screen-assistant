@@ -480,7 +480,8 @@ class PluginRegistry private constructor(private val context: Context) {
 
         synchronized(lock) {
             val currentMap = _tileRuntimeStates.value.toMutableMap()
-            val prev = currentMap[tileKey] ?: PluginTileRuntimeState()
+            val existing = currentMap[tileKey]
+            val prev = existing ?: PluginTileRuntimeState()
 
             val nextLabel = if (extras.containsKey(BdsaPluginContract.EXTRA_LABEL)) {
                 val raw = extras.getString(BdsaPluginContract.EXTRA_LABEL)
@@ -542,7 +543,7 @@ class PluginRegistry private constructor(private val context: Context) {
                 prev.refreshIntervalMs
             }
 
-            currentMap[tileKey] = PluginTileRuntimeState(
+            val nextState = PluginTileRuntimeState(
                 label = nextLabel,
                 selected = nextSelected,
                 enabled = nextEnabled,
@@ -555,8 +556,11 @@ class PluginRegistry private constructor(private val context: Context) {
                 refreshIntervalMs = nextRefreshIntervalMs,
                 updatedAtMs = System.currentTimeMillis()
             )
-            _tileRuntimeStates.value = currentMap.toMap()
-            saveRuntimeStates(currentMap)
+            if (existing == null || nextState.copy(updatedAtMs = existing.updatedAtMs) != existing) {
+                currentMap[tileKey] = nextState
+                _tileRuntimeStates.value = currentMap.toMap()
+                saveRuntimeStates(currentMap)
+            }
         }
 
         val isTileEnabled = tileKey in _enabledPluginTileKeys.value

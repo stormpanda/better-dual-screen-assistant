@@ -209,6 +209,8 @@ class ScreenOverlayManager(
 
     private var savedTopBrightnessLinear: Float? = null
     private var savedBottomBrightnessLinear: Float? = null
+    private var topBrightnessRestoredForSleep: Boolean = false
+    private var bottomBrightnessRestoredForSleep: Boolean = false
 
     fun toggleAssistantOverlay() {
         mainHandler.post {
@@ -539,23 +541,27 @@ class ScreenOverlayManager(
             val targetBottomDisplayId = currentProfile.bottomDisplayId
             if (!interactive) {
                 hideAssistantOverlay(immediate = true)
-                if (isTopScreenBlanked) {
+                if (isTopScreenBlanked && !topBrightnessRestoredForSleep) {
                     repository.consumePendingBlankedTopLinear()?.takeIf { it > 0f }?.also {
                         savedTopBrightnessLinear = it
                     }
                     savedTopBrightnessLinear?.let {
                         PrivilegedBridge.setDisplayBrightness(context, TOP_DISPLAY_ID, it, false)
                     }
+                    topBrightnessRestoredForSleep = true
                 }
-                if (isBottomScreenBlanked) {
+                if (isBottomScreenBlanked && !bottomBrightnessRestoredForSleep) {
                     repository.consumePendingBlankedBottomLinear()?.takeIf { it > 0f }?.also {
                         savedBottomBrightnessLinear = it
                     }
                     savedBottomBrightnessLinear?.let {
                         PrivilegedBridge.setDisplayBrightness(context, targetBottomDisplayId, it, false)
                     }
+                    bottomBrightnessRestoredForSleep = true
                 }
             } else {
+                topBrightnessRestoredForSleep = false
+                bottomBrightnessRestoredForSleep = false
                 repository.reapplyTouchDisableForCurrentMode()
                 if (isTopScreenBlanked) {
                     topBlankView?.let { applyImmersiveFullscreen(it) }
@@ -909,6 +915,7 @@ class ScreenOverlayManager(
             return
         }
         if (blank == isTopScreenBlanked) return
+        topBrightnessRestoredForSleep = false
         val wm = getWindowManagerForDisplay(TOP_DISPLAY_ID) ?: return
         if (blank) {
             isTopScreenBlanked = true
@@ -990,6 +997,7 @@ class ScreenOverlayManager(
             return
         }
         if (blank == isBottomScreenBlanked) return
+        bottomBrightnessRestoredForSleep = false
         val targetBottomDisplayId = currentProfile.bottomDisplayId
         val wm = getWindowManagerForDisplay(targetBottomDisplayId) ?: return
         if (blank) {
