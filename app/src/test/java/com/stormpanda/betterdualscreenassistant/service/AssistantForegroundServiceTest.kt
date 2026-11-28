@@ -568,4 +568,24 @@ class AssistantForegroundServiceTest {
         service.onConfigurationChanged(updatedConfig)
         verify(exactly = 1) { mockOverlayManager.onLocaleChanged() }
     }
+
+    @Test
+    fun `preOrderedScreenReceiver unfreezes stock on ACTION_USER_PRESENT`() {
+        mockkObject(PrivilegedBridge)
+        try {
+            every { PrivilegedBridge.setStockProcessFrozenForBroadcast(any(), any()) } just runs
+
+            val preField = AssistantForegroundService::class.java
+                .getDeclaredField("preOrderedScreenReceiver").apply { isAccessible = true }
+            val preReceiver = preField.get(service) as android.content.BroadcastReceiver
+
+            preReceiver.onReceive(context, Intent(Intent.ACTION_USER_PRESENT))
+
+            verify(exactly = 1) {
+                PrivilegedBridge.setStockProcessFrozenForBroadcast(freeze = false, context = any())
+            }
+        } finally {
+            unmockkAll()
+        }
+    }
 }

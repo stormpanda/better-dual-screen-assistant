@@ -138,6 +138,12 @@ class AssistantForegroundService : Service() {
                     }
                     stopActiveRecordingOnPowerTransition("screen_off")
                 }
+                Intent.ACTION_USER_PRESENT -> {
+                    PrivilegedBridge.setStockProcessFrozenForBroadcast(freeze = false, context = appCtx)
+                    if (PServerClient.hasFallbackUnfrozenStockPid()) {
+                        scheduleFallbackBroadcastRefreeze(appCtx)
+                    }
+                }
                 Intent.ACTION_SHUTDOWN,
                 "android.intent.action.REBOOT" -> {
                     if (::repository.isInitialized) {
@@ -345,6 +351,7 @@ class AssistantForegroundService : Service() {
             priority = IntentFilter.SYSTEM_HIGH_PRIORITY - 1
             addAction(Intent.ACTION_SCREEN_OFF)
             addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_USER_PRESENT)
             addAction(Intent.ACTION_SHUTDOWN)
             addAction("android.intent.action.REBOOT")
         }

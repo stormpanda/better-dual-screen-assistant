@@ -2050,6 +2050,137 @@ class PrivilegedBinderProviderAndHelperTest {
         assertTrue(stockPidQueries > countBeforeSleep)
     }
 
+    @Test
+    fun `broadcast unfreeze wakelock acquires on unfreeze and releases on refreeze, safety timeout, and shutdown`() {
+        val helperBinder = createAuthorizedHelperBinder()
+        val wakeEvents = mutableListOf<Boolean>()
+        var stockStopped = true
+        helperBinder.modernBroadcastQueueOverride = true
+        helperBinder.resolveStockPidOverride = { 555 }
+        helperBinder.isPidStoppedOverride = { stockStopped }
+        helperBinder.sendSignalOverride = { _, sig ->
+            stockStopped = (sig == PrivilegedHelperMain.SIGNAL_STOP)
+        }
+        helperBinder.broadcastWakeLockOverride = { held -> wakeEvents += held }
+        helperBinder.stockWorkerExecutorOverride = { task -> task.run() }
+        helperBinder.suppressStockOverride = {
+            stockStopped = true
+            true
+        }
+
+        registerMockClientAndCaptureDeathRecipient(helperBinder, replaceStock = true)
+
+        fun sendFreezeTx(freeze: Boolean) {
+            val data = Parcel.obtain().apply {
+                writeInterfaceToken(PrivilegedHelperMain.DESCRIPTOR)
+                writeInt(if (freeze) 1 else 0)
+            }
+            val reply = Parcel.obtain()
+            assertTrue(
+                helperBinder.transact(
+                    PrivilegedHelperMain.TRANSACTION_SET_STOCK_FROZEN_FOR_BROADCAST,
+                    data,
+                    reply,
+                    0
+                )
+            )
+            reply.readException()
+            data.recycle()
+            reply.recycle()
+        }
+
+        // 1. Unfreeze acquires once -> explicit refreeze releases
+        sendFreezeTx(freeze = false)
+        assertEquals(listOf(true), wakeEvents)
+        sendFreezeTx(freeze = true)
+        assertEquals(listOf(true, false), wakeEvents)
+
+        // 2. Unfreeze + safety timeout releases automatically
+        wakeEvents.clear()
+        sendFreezeTx(freeze = false)
+        assertEquals(listOf(true), wakeEvents)
+        ShadowLooper.idleMainLooper(
+            PrivilegedHelperMain.STOCK_BROADCAST_MODERN_REFREEZE_DELAY_MS + 600L,
+            TimeUnit.MILLISECONDS
+        )
+        assertEquals(listOf(true, false), wakeEvents)
+
+        // 3. Unfreeze + TRANSACTION_SHUTDOWN releases wakelock
+        wakeEvents.clear()
+        sendFreezeTx(freeze = false)
+        assertEquals(listOf(true), wakeEvents)
+        val shutdownData = Parcel.obtain().apply {
+            writeInterfaceToken(PrivilegedHelperMain.DESCRIPTOR)
+        }
+        val shutdownReply = Parcel.obtain()
+        assertTrue(helperBinder.transact(PrivilegedHelperMain.TRANSACTION_SHUTDOWN, shutdownData, shutdownReply, 0))
+        shutdownReply.readException()
+        shutdownData.recycle()
+        shutdownReply.recycle()
+        assertEquals(listOf(true, false), wakeEvents)
+    }
+
+    @Test
+    fun `triggerStockResuppressionAsync escalates backoff after 2nd escape and resets on wake`() {
+        val helperBinder = createAuthorizedHelperBinder()
+        var nowMs = 10_000L
+        var resuppressCount = 0
+        helperBinder.elapsedRealtimeProvider = { nowMs }
+        helperBinder.resolveStockPidOverride = { 666 }
+        helperBinder.isPidStoppedOverride = { false }
+        helperBinder.stockWorkerExecutorOverride = { task -> task.run() }
+        helperBinder.suppressStockOverride = {
+            resuppressCount++
+            true
+        }
+
+        registerMockClientAndCaptureDeathRecipient(helperBinder, replaceStock = true)
+
+        val triggerMethod = PrivilegedHelperMain.HelperBinder::class.java
+            .getDeclaredMethod("triggerStockResuppressionAsync", String::class.java)
+            .apply { isAccessible = true }
+
+        // 1st escape at t=10_000ms runs immediately
+        triggerMethod.invoke(helperBinder, "test_1")
+        assertEquals(1, resuppressCount)
+
+        // 2nd escape after 3s cooldown (STOCK_RESUPPRESS_BACKOFF_MS[1] == 3_000L) runs
+        nowMs += 3_000L
+        triggerMethod.invoke(helperBinder, "test_2")
+        assertEquals(2, resuppressCount)
+
+        // 3rd escape only 3s later is blocked because backoff escalated to 15s
+        nowMs += 3_000L
+        triggerMethod.invoke(helperBinder, "test_3_throttled")
+        assertEquals(2, resuppressCount)
+
+        // Advancing another 12s (total 15s since 2nd escape) allows 3rd escape
+        nowMs += 12_000L
+        triggerMethod.invoke(helperBinder, "test_3_allowed")
+        assertEquals(3, resuppressCount)
+
+        // 4th escape 15s later is blocked because backoff escalated to 60s
+        nowMs += 15_000L
+        triggerMethod.invoke(helperBinder, "test_4_throttled")
+        assertEquals(3, resuppressCount)
+
+        // TRANSACTION_SET_DEVICE_INTERACTIVE(true) resets backoff window
+        val wakeData = Parcel.obtain().apply {
+            writeInterfaceToken(PrivilegedHelperMain.DESCRIPTOR)
+            writeInt(1)
+        }
+        val wakeReply = Parcel.obtain()
+        assertTrue(helperBinder.transact(PrivilegedHelperMain.TRANSACTION_SET_DEVICE_INTERACTIVE, wakeData, wakeReply, 0))
+        wakeReply.readException()
+        wakeData.recycle()
+        wakeReply.recycle()
+
+        // Next escape runs immediately after wake reset
+        nowMs += 1_000L
+        triggerMethod.invoke(helperBinder, "test_after_wake")
+        assertEquals(4, resuppressCount)
+    }
+
     private fun registerMockClientAndCaptureDeathRecipient(
         helperBinder: PrivilegedHelperMain.HelperBinder,
         replaceStock: Boolean

@@ -188,6 +188,8 @@ object PrivilegedHelperMain {
     internal const val STOCK_BROADCAST_MODERN_REFREEZE_DELAY_MS = 600L
     internal const val STOCK_MONITOR_INTERVAL_MS = 5_000L
     internal const val STOCK_AUTO_RESUPPRESS_COOLDOWN_MS = 3_000L
+    internal const val STOCK_RESUPPRESS_ESCALATION_WINDOW_MS = 60_000L
+    internal val STOCK_RESUPPRESS_BACKOFF_MS = longArrayOf(3_000L, 3_000L, 15_000L, 60_000L, 300_000L)
     internal const val STOCK_SPAWN_WAIT_TIMEOUT_MS = 2_500L
     internal const val STOCK_STARTUP_WAIT_TIMEOUT_MS = 2_500L
     internal const val STOCK_STARTUP_SETTLE_MS = 200L
@@ -579,6 +581,7 @@ object PrivilegedHelperMain {
         internal var elapsedRealtimeProvider: () -> Long = { SystemClock.elapsedRealtime() }
         internal var allowedWindowSessionCodesOverride: Set<Int>? = null
         internal var isDeviceInteractiveOverride: (() -> Boolean)? = null
+        internal var broadcastWakeLockOverride: ((Boolean) -> Unit)? = null
 
         private val allowedWindowSessionCodes: Set<Int> by lazy {
             resolveAllowedWindowSessionCodes()
@@ -634,13 +637,22 @@ object PrivilegedHelperMain {
 
         private val isVerifyingStockService = AtomicBoolean(false)
 
+        private val resuppressBackoffLock = Any()
+
         @Volatile
-        private var lastAutoResuppressElapsedMs: Long = -STOCK_AUTO_RESUPPRESS_COOLDOWN_MS
+        private var lastAutoResuppressElapsedMs: Long = Long.MIN_VALUE
+
+        private var consecutiveResuppressEscapes: Int = 0
 
         @Volatile
         private var lastVerifiedWindowlessStockPid: Int = -1
 
         private val stockFreezeLock = Any()
+
+        private val broadcastWakeLockToken = Binder()
+
+        @Volatile
+        private var broadcastWakeLockHeld: Boolean = false
 
         @Volatile
         private var cachedStockPid: Int = -1
@@ -650,6 +662,12 @@ object PrivilegedHelperMain {
 
         private val refreezeStockSafetyRunnable = Runnable {
             setStockProcessFrozenForBroadcastInternal(true)
+        }
+
+        private val broadcastWakeLockSafetyRunnable = Runnable {
+            synchronized(stockFreezeLock) {
+                releaseBroadcastWakeLockLocked()
+            }
         }
 
         private val stockSuppressionMonitorRunnable: Runnable = object : Runnable {
@@ -1119,6 +1137,7 @@ object PrivilegedHelperMain {
                             mainHandler.removeCallbacks(stockSuppressionMonitorRunnable)
                             synchronized(stockFreezeLock) {
                                 mainHandler.removeCallbacks(refreezeStockSafetyRunnable)
+                                releaseBroadcastWakeLockLocked()
                                 temporarilyUnfrozenStockPid = -1
                                 lastVerifiedWindowlessStockPid = -1
                             }
@@ -1137,6 +1156,9 @@ object PrivilegedHelperMain {
                     }
                     TRANSACTION_SHUTDOWN -> {
                         setStockProcessFrozenForBroadcastInternal(true)
+                        synchronized(stockFreezeLock) {
+                            releaseBroadcastWakeLockLocked()
+                        }
                         isShuttingDown = true
                         fpsTrackingActive = false
                         mainHandler.removeCallbacks(refreezeStockSafetyRunnable)
@@ -1443,6 +1465,10 @@ object PrivilegedHelperMain {
                 clientBinder = newClient
                 unregisteredRespawnAttempts = 0
                 lastRespawnAttemptElapsedMs = 0L
+                synchronized(resuppressBackoffLock) {
+                    consecutiveResuppressEscapes = 0
+                    lastAutoResuppressElapsedMs = Long.MIN_VALUE
+                }
                 mainHandler.removeCallbacks(watchdogCheckRunnable)
                 mainHandler.removeCallbacks(onClientDiedRunnable)
                 mainHandler.removeCallbacks(fpsTrackerMaintenanceRunnable)
@@ -1501,6 +1527,10 @@ object PrivilegedHelperMain {
                 mainHandler.removeCallbacks(fpsTrackerMaintenanceRunnable)
                 unregisterFpsListenerInternal()
             } else if (!isShuttingDown) {
+                synchronized(resuppressBackoffLock) {
+                    consecutiveResuppressEscapes = 0
+                    lastAutoResuppressElapsedMs = Long.MIN_VALUE
+                }
                 val activeClient = clientBinder
                 if (activeClient != null && activeClient.isBinderAlive) {
                     if (replaceStockPreferred) {
@@ -2126,12 +2156,21 @@ object PrivilegedHelperMain {
 
         private fun triggerStockResuppressionAsync(reason: String) {
             if (!replaceStockPreferred || isShuttingDown || isSuppressingStock) return
-            val now = SystemClock.elapsedRealtime()
-            val last = lastAutoResuppressElapsedMs
-            if (now - last in 0L until STOCK_AUTO_RESUPPRESS_COOLDOWN_MS) {
-                return
+            synchronized(resuppressBackoffLock) {
+                val now = elapsedRealtimeProvider()
+                val last = lastAutoResuppressElapsedMs
+                if (last != Long.MIN_VALUE && (now - last) >= STOCK_RESUPPRESS_ESCALATION_WINDOW_MS) {
+                    consecutiveResuppressEscapes = 0
+                }
+                val cooldownMs = STOCK_RESUPPRESS_BACKOFF_MS[
+                    consecutiveResuppressEscapes.coerceAtMost(STOCK_RESUPPRESS_BACKOFF_MS.lastIndex)
+                ]
+                if (last != Long.MIN_VALUE && (now - last) in 0L until cooldownMs) {
+                    return
+                }
+                lastAutoResuppressElapsedMs = now
+                consecutiveResuppressEscapes++
             }
-            lastAutoResuppressElapsedMs = now
             runStockWorker {
                 if (!replaceStockPreferred || isShuttingDown) return@runStockWorker
                 Log.w(TAG, "Stock assistant escaped ($reason); re-suppressing ephemerally")
@@ -2253,6 +2292,7 @@ object PrivilegedHelperMain {
             try {
                 synchronized(stockFreezeLock) {
                     mainHandler.removeCallbacks(refreezeStockSafetyRunnable)
+                    releaseBroadcastWakeLockLocked()
                     temporarilyUnfrozenStockPid = -1
                     cachedStockPid = -1
                     lastVerifiedWindowlessStockPid = -1
@@ -2385,6 +2425,74 @@ object PrivilegedHelperMain {
          * parallel per-process queues, so re-freezing relies on the safety timeout
          * ([STOCK_BROADCAST_MODERN_REFREEZE_DELAY_MS]) rather than `postOrderedScreenReceiver`.
          */
+        private fun acquireBroadcastWakeLockLocked() {
+            mainHandler.removeCallbacks(broadcastWakeLockSafetyRunnable)
+            mainHandler.postDelayed(
+                broadcastWakeLockSafetyRunnable,
+                resolveBroadcastUnfreezeDelayMs() + 500L
+            )
+            if (broadcastWakeLockHeld) return
+            broadcastWakeLockHeld = true
+            val override = broadcastWakeLockOverride
+            if (override != null) {
+                override(true)
+                return
+            }
+            val pm = powerManagerProxy ?: return
+            try {
+                val methods = pm.javaClass.methods
+                val sixArg = methods.firstOrNull {
+                    it.name == "acquireWakeLock" && it.parameterCount == 6
+                }
+                val sevenArg = methods.firstOrNull {
+                    it.name == "acquireWakeLock" && it.parameterCount == 7
+                }
+                val callingPkg = if (Process.myUid() == 0) "android" else APP_PACKAGE_NAME
+                if (sevenArg != null) {
+                    sevenArg.invoke(
+                        pm,
+                        broadcastWakeLockToken,
+                        1, // PARTIAL_WAKE_LOCK
+                        "BDSA:StockBroadcastWindow",
+                        callingPkg,
+                        null,
+                        null,
+                        -1
+                    )
+                } else {
+                    sixArg?.invoke(
+                        pm,
+                        broadcastWakeLockToken,
+                        1, // PARTIAL_WAKE_LOCK
+                        "BDSA:StockBroadcastWindow",
+                        callingPkg,
+                        null,
+                        null
+                    )
+                }
+            } catch (_: Throwable) {
+            }
+        }
+
+        private fun releaseBroadcastWakeLockLocked() {
+            mainHandler.removeCallbacks(broadcastWakeLockSafetyRunnable)
+            if (!broadcastWakeLockHeld) return
+            broadcastWakeLockHeld = false
+            val override = broadcastWakeLockOverride
+            if (override != null) {
+                override(false)
+                return
+            }
+            val pm = powerManagerProxy ?: return
+            try {
+                val releaseMethod = pm.javaClass.methods.firstOrNull {
+                    it.name == "releaseWakeLock" && it.parameterCount == 2
+                }
+                releaseMethod?.invoke(pm, broadcastWakeLockToken, 0)
+            } catch (_: Throwable) {
+            }
+        }
+
         private fun setStockProcessFrozenForBroadcastInternal(freeze: Boolean) {
             var escapedPid = -1
             synchronized(stockFreezeLock) {
@@ -2394,6 +2502,7 @@ object PrivilegedHelperMain {
                     if (pid <= 0) return
                     if (temporarilyUnfrozenStockPid == pid || isPidStoppedInternal(pid)) {
                         temporarilyUnfrozenStockPid = pid
+                        acquireBroadcastWakeLockLocked()
                         sendSignalToStockPidInternal(pid, SIGNAL_CONT)
                         mainHandler.removeCallbacks(refreezeStockSafetyRunnable)
                         mainHandler.postDelayed(
@@ -2407,9 +2516,13 @@ object PrivilegedHelperMain {
                     mainHandler.removeCallbacks(refreezeStockSafetyRunnable)
                     val pid = temporarilyUnfrozenStockPid
                     temporarilyUnfrozenStockPid = -1
-                    if (!replaceStockPreferred || isShuttingDown || pid <= 0) return
-                    if (resolveStockPidInternal() == pid) {
-                        sendSignalToStockPidInternal(pid, SIGNAL_STOP)
+                    try {
+                        if (!replaceStockPreferred || isShuttingDown || pid <= 0) return
+                        if (resolveStockPidInternal() == pid) {
+                            sendSignalToStockPidInternal(pid, SIGNAL_STOP)
+                        }
+                    } finally {
+                        releaseBroadcastWakeLockLocked()
                     }
                 }
             }
@@ -2459,6 +2572,7 @@ object PrivilegedHelperMain {
             try {
                 synchronized(stockFreezeLock) {
                     mainHandler.removeCallbacks(refreezeStockSafetyRunnable)
+                    releaseBroadcastWakeLockLocked()
                     mainHandler.removeCallbacks(stockSuppressionMonitorRunnable)
                     temporarilyUnfrozenStockPid = -1
                     cachedStockPid = -1
