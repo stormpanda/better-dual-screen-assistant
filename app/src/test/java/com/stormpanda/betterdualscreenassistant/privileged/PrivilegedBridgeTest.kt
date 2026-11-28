@@ -704,4 +704,50 @@ class PrivilegedBridgeTest {
         assertEquals(1, clearCalls)
         assertEquals(4, applyCalls)
     }
+
+    @Test
+    fun `setFpsTrackingActive and setDeviceInteractive dispatch transactions and resync on reconnect`() {
+        PrivilegedBridge.resetForTesting()
+        val fpsStates = mutableListOf<Boolean>()
+        val interactiveStates = mutableListOf<Boolean>()
+
+        fun makeHelper(): IBinder = createMockHelperBinder { code, data, reply ->
+            when (code) {
+                PrivilegedHelperMain.TRANSACTION_REGISTER_CLIENT,
+                PrivilegedHelperMain.TRANSACTION_UPDATE_WATCHDOG_STATE -> {
+                    reply.writeNoException()
+                }
+                PrivilegedHelperMain.TRANSACTION_SET_FPS_TRACKING_ACTIVE -> {
+                    data.enforceInterface(PrivilegedHelperMain.DESCRIPTOR)
+                    fpsStates.add(data.readInt() != 0)
+                    reply.writeNoException()
+                }
+                PrivilegedHelperMain.TRANSACTION_SET_DEVICE_INTERACTIVE -> {
+                    data.enforceInterface(PrivilegedHelperMain.DESCRIPTOR)
+                    interactiveStates.add(data.readInt() != 0)
+                    reply.writeNoException()
+                }
+            }
+        }
+
+        val helper1 = makeHelper()
+        setHelperBinder(helper1)
+
+        PrivilegedBridge.setFpsTrackingActive(true)
+        PrivilegedBridge.setDeviceInteractive(false)
+        assertEquals(listOf(true), fpsStates)
+        assertEquals(listOf(false), interactiveStates)
+
+        // Reconnect while non-interactive replays interactive=false and does not enable FPS while asleep
+        val helper2 = makeHelper()
+        PrivilegedBridge.onHelperBinderReceived(helper2)
+        assertEquals(listOf(true), fpsStates)
+        assertEquals(listOf(false, false), interactiveStates)
+
+        // Reconnect while interactive + fpsTrackingActive replays fpsTrackingActive=true
+        PrivilegedBridge.setDeviceInteractive(true)
+        val helper3 = makeHelper()
+        PrivilegedBridge.onHelperBinderReceived(helper3)
+        assertEquals(listOf(true, true), fpsStates)
+    }
 }

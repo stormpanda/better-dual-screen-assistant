@@ -64,6 +64,12 @@ object PrivilegedBridge {
     @Volatile
     private var panel1BacklightBlanked: Boolean = false
 
+    @Volatile
+    private var fpsTrackingActive: Boolean = false
+
+    @Volatile
+    private var deviceInteractive: Boolean = true
+
     private class OsThemeRequest(
         val apply: Boolean,
         val resourceNames: Array<String>,
@@ -110,6 +116,12 @@ object PrivilegedBridge {
         _isHelperConnected.value = true
         installPrivilegedWindowSession()
         registerClientWithHelper(binder)
+        if (!deviceInteractive) {
+            dispatchDeviceInteractiveToBinder(binder, false)
+        }
+        if (fpsTrackingActive && deviceInteractive) {
+            dispatchFpsTrackingActiveToBinder(binder, true)
+        }
         if (topScreenBlanked) {
             dispatchTopScreenBlankedToBinder(binder, topScreenBlanked, topScreenShowCoverWindow)
         }
@@ -191,6 +203,50 @@ object PrivilegedBridge {
     fun setReplaceStockPreferred(replace: Boolean) {
         replaceStockPreferred = replace
         syncWatchdogStateToHelper()
+    }
+
+    fun setFpsTrackingActive(active: Boolean) {
+        fpsTrackingActive = active
+        val binder = helperBinder ?: return
+        if (!binder.isBinderAlive) return
+        dispatchFpsTrackingActiveToBinder(binder, active)
+    }
+
+    fun setDeviceInteractive(interactive: Boolean) {
+        deviceInteractive = interactive
+        val binder = helperBinder ?: return
+        if (!binder.isBinderAlive) return
+        dispatchDeviceInteractiveToBinder(binder, interactive)
+    }
+
+    private fun dispatchFpsTrackingActiveToBinder(binder: IBinder, active: Boolean) {
+        val data = Parcel.obtain()
+        val reply = Parcel.obtain()
+        try {
+            data.writeInterfaceToken(PrivilegedHelperMain.DESCRIPTOR)
+            data.writeInt(if (active) 1 else 0)
+            binder.transact(PrivilegedHelperMain.TRANSACTION_SET_FPS_TRACKING_ACTIVE, data, reply, 0)
+            reply.readException()
+        } catch (_: Throwable) {
+        } finally {
+            data.recycle()
+            reply.recycle()
+        }
+    }
+
+    private fun dispatchDeviceInteractiveToBinder(binder: IBinder, interactive: Boolean) {
+        val data = Parcel.obtain()
+        val reply = Parcel.obtain()
+        try {
+            data.writeInterfaceToken(PrivilegedHelperMain.DESCRIPTOR)
+            data.writeInt(if (interactive) 1 else 0)
+            binder.transact(PrivilegedHelperMain.TRANSACTION_SET_DEVICE_INTERACTIVE, data, reply, 0)
+            reply.readException()
+        } catch (_: Throwable) {
+        } finally {
+            data.recycle()
+            reply.recycle()
+        }
     }
 
     fun updateSavedBrightness(top: Float? = null, bottom: Float? = null) {
@@ -1860,6 +1916,8 @@ object PrivilegedBridge {
         bottomScreenShowCoverWindow = false
         panel0BacklightBlanked = false
         panel1BacklightBlanked = false
+        fpsTrackingActive = false
+        deviceInteractive = true
         desiredOsThemeRequest = null
         lastDeliveredOsThemeRequest = null
     }

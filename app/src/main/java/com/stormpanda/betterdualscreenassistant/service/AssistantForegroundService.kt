@@ -203,10 +203,12 @@ class AssistantForegroundService : Service() {
                     handleTccButtonEvent(keyActionDown = keyActionDown, isLongPress = isLongPress)
                 }
                 Intent.ACTION_SCREEN_OFF -> {
+                    PrivilegedBridge.setDeviceInteractive(false)
                     stopActiveRecordingOnPowerTransition("screen_off")
                     overlayManager.onDeviceScreenInteractiveChanged(false)
                 }
                 Intent.ACTION_SCREEN_ON -> {
+                    PrivilegedBridge.setDeviceInteractive(true)
                     overlayManager.onDeviceScreenInteractiveChanged(true)
                     repository.resyncFloatingIconGestureGuard()
                     repository.requestOsThemeIntegrityCheck()
@@ -261,6 +263,9 @@ class AssistantForegroundService : Service() {
         startForeground(NOTIFICATION_ID, createForegroundNotification(initialPromoted))
 
         PrivilegedBridge.ensureInitialized(applicationContext)
+        val initialInteractive =
+            getSystemService(android.os.PowerManager::class.java)?.isInteractive != false
+        PrivilegedBridge.setDeviceInteractive(initialInteractive)
         enforceStockTakeoverIfPreferred()
 
         repository = SystemSettingsRepository.getInstance(applicationContext).also { it.register() }

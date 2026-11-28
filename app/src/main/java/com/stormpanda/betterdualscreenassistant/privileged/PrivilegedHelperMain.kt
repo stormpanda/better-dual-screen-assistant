@@ -90,8 +90,10 @@ object PrivilegedHelperMain {
     const val TRANSACTION_SUPPRESS_STOCK_ASSISTANT = IBinder.FIRST_CALL_TRANSACTION + 31
     const val TRANSACTION_GET_PIN_SCREEN_MODE = IBinder.FIRST_CALL_TRANSACTION + 32
     const val TRANSACTION_REASSERT_OS_THEME_IF_NEEDED = IBinder.FIRST_CALL_TRANSACTION + 33
+    const val TRANSACTION_SET_FPS_TRACKING_ACTIVE = IBinder.FIRST_CALL_TRANSACTION + 34
+    const val TRANSACTION_SET_DEVICE_INTERACTIVE = IBinder.FIRST_CALL_TRANSACTION + 35
 
-    const val HELPER_PROTOCOL_VERSION = 29
+    const val HELPER_PROTOCOL_VERSION = 30
     const val OS_THEME_REASSERT_HEALTHY = 0
     const val OS_THEME_REASSERT_REASSERTED = 1
     const val OS_THEME_REASSERT_INACTIVE = 2
@@ -184,7 +186,7 @@ object PrivilegedHelperMain {
     internal const val MAX_UNREGISTERED_RESPAWN_ATTEMPTS = 6
     internal const val STOCK_BROADCAST_UNFREEZE_TIMEOUT_MS = 350L
     internal const val STOCK_BROADCAST_MODERN_REFREEZE_DELAY_MS = 600L
-    internal const val STOCK_MONITOR_INTERVAL_MS = 2_000L
+    internal const val STOCK_MONITOR_INTERVAL_MS = 5_000L
     internal const val STOCK_AUTO_RESUPPRESS_COOLDOWN_MS = 3_000L
     internal const val STOCK_SPAWN_WAIT_TIMEOUT_MS = 2_500L
     internal const val STOCK_STARTUP_WAIT_TIMEOUT_MS = 2_500L
@@ -576,6 +578,7 @@ object PrivilegedHelperMain {
         internal var androidOverlayInfosOverride: (() -> List<OverlayStackEntry>?)? = null
         internal var elapsedRealtimeProvider: () -> Long = { SystemClock.elapsedRealtime() }
         internal var allowedWindowSessionCodesOverride: Set<Int>? = null
+        internal var isDeviceInteractiveOverride: (() -> Boolean)? = null
 
         private val allowedWindowSessionCodes: Set<Int> by lazy {
             resolveAllowedWindowSessionCodes()
@@ -651,7 +654,7 @@ object PrivilegedHelperMain {
 
         private val stockSuppressionMonitorRunnable: Runnable = object : Runnable {
             override fun run() {
-                if (isShuttingDown || !replaceStockPreferred) return
+                if (isShuttingDown || !replaceStockPreferred || !deviceInteractiveHint) return
                 val activeClient = clientBinder
                 if (activeClient == null || !activeClient.isBinderAlive) return
                 val unfrozenForBroadcast = synchronized(stockFreezeLock) {
@@ -667,12 +670,20 @@ object PrivilegedHelperMain {
                         }
                     }
                 }
-                mainHandler.postDelayed(this, STOCK_MONITOR_INTERVAL_MS)
+                if (deviceInteractiveHint && !isShuttingDown && replaceStockPreferred) {
+                    mainHandler.postDelayed(this, STOCK_MONITOR_INTERVAL_MS)
+                }
             }
         }
 
         @Volatile
         private var isShuttingDown: Boolean = false
+
+        @Volatile
+        private var fpsTrackingActive: Boolean = false
+
+        @Volatile
+        private var deviceInteractiveHint: Boolean = true
 
         private val fpsSubscriptionLock = Any()
 
@@ -760,7 +771,7 @@ object PrivilegedHelperMain {
 
         private val fpsTrackerMaintenanceRunnable: Runnable = object : Runnable {
             override fun run() {
-                if (isShuttingDown) {
+                if (isShuttingDown || !fpsTrackingActive || !deviceInteractiveHint) {
                     unregisterFpsListenerInternal()
                     return
                 }
@@ -770,7 +781,9 @@ object PrivilegedHelperMain {
                     return
                 }
                 ensureTargetTaskFpsSubscriptionInternal()
-                mainHandler.postDelayed(this, FPS_TASK_REFRESH_INTERVAL_MS)
+                if (fpsTrackingActive && deviceInteractiveHint && !isShuttingDown) {
+                    mainHandler.postDelayed(this, FPS_TASK_REFRESH_INTERVAL_MS)
+                }
             }
         }
 
@@ -1111,7 +1124,7 @@ object PrivilegedHelperMain {
                             }
                         } else if (!isShuttingDown) {
                             val activeClient = clientBinder
-                            if (activeClient != null && activeClient.isBinderAlive) {
+                            if (activeClient != null && activeClient.isBinderAlive && deviceInteractiveHint) {
                                 mainHandler.removeCallbacks(stockSuppressionMonitorRunnable)
                                 mainHandler.postDelayed(
                                     stockSuppressionMonitorRunnable,
@@ -1125,6 +1138,7 @@ object PrivilegedHelperMain {
                     TRANSACTION_SHUTDOWN -> {
                         setStockProcessFrozenForBroadcastInternal(true)
                         isShuttingDown = true
+                        fpsTrackingActive = false
                         mainHandler.removeCallbacks(refreezeStockSafetyRunnable)
                         mainHandler.removeCallbacks(stockSuppressionMonitorRunnable)
                         lastVerifiedWindowlessStockPid = -1
@@ -1389,6 +1403,18 @@ object PrivilegedHelperMain {
                         reply?.writeInt(status)
                         true
                     }
+                    TRANSACTION_SET_FPS_TRACKING_ACTIVE -> {
+                        val active = data.readInt() != 0
+                        setFpsTrackingActiveInternal(active)
+                        reply?.writeNoException()
+                        true
+                    }
+                    TRANSACTION_SET_DEVICE_INTERACTIVE -> {
+                        val interactive = data.readInt() != 0
+                        setDeviceInteractiveInternal(interactive)
+                        reply?.writeNoException()
+                        true
+                    }
                     else -> super.onTransact(code, data, reply, flags)
                 }
             } catch (t: Throwable) {
@@ -1438,8 +1464,12 @@ object PrivilegedHelperMain {
                 if (linkFailed) {
                     mainHandler.post(onClientDiedRunnable)
                 } else {
-                    mainHandler.post(fpsTrackerMaintenanceRunnable)
-                    if (replaceStockPreferred) {
+                    if (fpsTrackingActive && deviceInteractiveHint) {
+                        mainHandler.post(fpsTrackerMaintenanceRunnable)
+                    } else {
+                        unregisterFpsListenerInternal()
+                    }
+                    if (replaceStockPreferred && deviceInteractiveHint) {
                         mainHandler.postDelayed(
                             stockSuppressionMonitorRunnable,
                             STOCK_MONITOR_INTERVAL_MS
@@ -1448,6 +1478,43 @@ object PrivilegedHelperMain {
                 }
             } else {
                 unregisterFpsListenerInternal()
+            }
+        }
+
+        private fun setFpsTrackingActiveInternal(active: Boolean) {
+            fpsTrackingActive = active
+            mainHandler.removeCallbacks(fpsTrackerMaintenanceRunnable)
+            if (active && !isShuttingDown && deviceInteractiveHint) {
+                val activeClient = clientBinder
+                if (activeClient != null && activeClient.isBinderAlive) {
+                    mainHandler.post(fpsTrackerMaintenanceRunnable)
+                    return
+                }
+            }
+            unregisterFpsListenerInternal()
+        }
+
+        private fun setDeviceInteractiveInternal(interactive: Boolean) {
+            deviceInteractiveHint = interactive
+            if (!interactive) {
+                mainHandler.removeCallbacks(stockSuppressionMonitorRunnable)
+                mainHandler.removeCallbacks(fpsTrackerMaintenanceRunnable)
+                unregisterFpsListenerInternal()
+            } else if (!isShuttingDown) {
+                val activeClient = clientBinder
+                if (activeClient != null && activeClient.isBinderAlive) {
+                    if (replaceStockPreferred) {
+                        mainHandler.removeCallbacks(stockSuppressionMonitorRunnable)
+                        mainHandler.postDelayed(
+                            stockSuppressionMonitorRunnable,
+                            STOCK_MONITOR_INTERVAL_MS
+                        )
+                    }
+                    if (fpsTrackingActive) {
+                        mainHandler.removeCallbacks(fpsTrackerMaintenanceRunnable)
+                        mainHandler.post(fpsTrackerMaintenanceRunnable)
+                    }
+                }
             }
         }
 
@@ -3083,6 +3150,8 @@ object PrivilegedHelperMain {
         }
 
         private fun isDeviceInteractiveInternal(): Boolean {
+            isDeviceInteractiveOverride?.let { return it() }
+            if (!deviceInteractiveHint) return false
             val pm = powerManagerProxy ?: return true
             return try {
                 val method = pm.javaClass.getMethod("isInteractive")

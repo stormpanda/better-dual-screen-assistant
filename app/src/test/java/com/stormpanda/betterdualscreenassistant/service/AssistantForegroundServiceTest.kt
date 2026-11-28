@@ -35,6 +35,8 @@ import io.mockk.mockkObject
 import io.mockk.runs
 import io.mockk.unmockkAll
 import io.mockk.verify
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -89,6 +91,10 @@ class AssistantForegroundServiceTest {
 
     @After
     fun tearDown() {
+        val scopeField = AssistantForegroundService::class.java.getDeclaredField("serviceScope").apply {
+            isAccessible = true
+        }
+        (scopeField.get(service) as? CoroutineScope)?.cancel()
         DeviceProfile.testOverride = null
         DeviceProfile.resetCacheForTesting()
         val instanceField = AssistantForegroundService::class.java.getDeclaredField("instance").apply {
@@ -444,27 +450,41 @@ class AssistantForegroundServiceTest {
 
     @Test
     fun `screen off broadcast auto-stops active recording via repository`() {
-        val recFlow = MutableStateFlow(
-            ScreenRecordingState(
-                isRecording = true,
-                targetMode = 0,
-                startedElapsedRealtimeMs = 100L,
-                outputPath = "/tmp/top.mp4"
+        mockkObject(PrivilegedBridge)
+        try {
+            every { PrivilegedBridge.setDeviceInteractive(any()) } just runs
+            val recFlow = MutableStateFlow(
+                ScreenRecordingState(
+                    isRecording = true,
+                    targetMode = 0,
+                    startedElapsedRealtimeMs = 100L,
+                    outputPath = "/tmp/top.mp4"
+                )
             )
-        )
-        every { mockRepository.screenRecordingState } returns recFlow
+            every { mockRepository.screenRecordingState } returns recFlow
 
-        val receiverField = AssistantForegroundService::class.java.getDeclaredField("systemEventsReceiver").apply {
-            isAccessible = true
-        }
-        val receiver = receiverField.get(service) as android.content.BroadcastReceiver
-        receiver.onReceive(context, Intent(Intent.ACTION_SCREEN_OFF))
+            val receiverField = AssistantForegroundService::class.java.getDeclaredField("systemEventsReceiver").apply {
+                isAccessible = true
+            }
+            val receiver = receiverField.get(service) as android.content.BroadcastReceiver
+            receiver.onReceive(context, Intent(Intent.ACTION_SCREEN_OFF))
 
-        verify(timeout = 1_500L, atLeast = 1) {
-            mockRepository.stopScreenRecording("screen_off")
-        }
-        verify(exactly = 1) {
-            mockOverlayManager.onDeviceScreenInteractiveChanged(false)
+            verify(timeout = 1_500L, atLeast = 1) {
+                mockRepository.stopScreenRecording("screen_off")
+            }
+            verify(exactly = 1) {
+                mockOverlayManager.onDeviceScreenInteractiveChanged(false)
+            }
+            verify(exactly = 1) {
+                PrivilegedBridge.setDeviceInteractive(false)
+            }
+
+            receiver.onReceive(context, Intent(Intent.ACTION_SCREEN_ON))
+            verify(exactly = 1) {
+                PrivilegedBridge.setDeviceInteractive(true)
+            }
+        } finally {
+            unmockkAll()
         }
     }
 

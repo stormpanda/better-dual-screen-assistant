@@ -1975,6 +1975,81 @@ class PrivilegedBinderProviderAndHelperTest {
         unsupportedReply.recycle()
     }
 
+    @Test
+    fun `HelperBinder gates FPS tracker on overlay visibility and pauses stock monitor when non-interactive`() {
+        val helperBinder = createAuthorizedHelperBinder()
+        var stockPidQueries = 0
+        var fpsMaintenanceChecks = 0
+
+        helperBinder.resolveStockPidOverride = {
+            stockPidQueries++
+            -1
+        }
+        helperBinder.activityTaskManagerOverride = null
+
+        val lastFpsCheckField = PrivilegedHelperMain.HelperBinder::class.java
+            .getDeclaredField("lastFpsTaskCheckElapsedMs").apply { isAccessible = true }
+        val trackedFpsTaskIdField = PrivilegedHelperMain.HelperBinder::class.java
+            .getDeclaredField("trackedFpsTaskId").apply { isAccessible = true }
+        val fpsActiveField = PrivilegedHelperMain.HelperBinder::class.java
+            .getDeclaredField("fpsTrackingActive").apply { isAccessible = true }
+
+        fun sendBoolTx(code: Int, flag: Boolean) {
+            val data = Parcel.obtain().apply {
+                writeInterfaceToken(PrivilegedHelperMain.DESCRIPTOR)
+                writeInt(if (flag) 1 else 0)
+            }
+            val reply = Parcel.obtain()
+            assertTrue(helperBinder.transact(code, data, reply, 0))
+            reply.setDataPosition(0)
+            reply.readException()
+            data.recycle()
+            reply.recycle()
+        }
+
+        // 1. Registering client does NOT start fpsTrackerMaintenanceRunnable while overlay is closed
+        registerMockClientAndCaptureDeathRecipient(helperBinder, replaceStock = true)
+        assertFalse(fpsActiveField.getBoolean(helperBinder))
+        val initialCheckMs = lastFpsCheckField.getLong(helperBinder)
+        ShadowLooper.idleMainLooper(2_500L, TimeUnit.MILLISECONDS)
+        assertEquals(initialCheckMs, lastFpsCheckField.getLong(helperBinder))
+        assertEquals(0, stockPidQueries)
+
+        // 2. Enabling FPS tracking runs maintenance; disabling it stops maintenance
+        sendBoolTx(PrivilegedHelperMain.TRANSACTION_SET_FPS_TRACKING_ACTIVE, true)
+        assertTrue(fpsActiveField.getBoolean(helperBinder))
+        ShadowLooper.idleMainLooper()
+        val afterEnableCheckMs = lastFpsCheckField.getLong(helperBinder)
+        assertTrue(afterEnableCheckMs > initialCheckMs)
+
+        ShadowLooper.idleMainLooper(1_100L, TimeUnit.MILLISECONDS)
+        val afterTickCheckMs = lastFpsCheckField.getLong(helperBinder)
+        assertTrue(afterTickCheckMs > afterEnableCheckMs)
+        fpsMaintenanceChecks = if (afterTickCheckMs > afterEnableCheckMs) 1 else 0
+        assertEquals(1, fpsMaintenanceChecks)
+
+        trackedFpsTaskIdField.setInt(helperBinder, 99)
+        sendBoolTx(PrivilegedHelperMain.TRANSACTION_SET_FPS_TRACKING_ACTIVE, false)
+        assertFalse(fpsActiveField.getBoolean(helperBinder))
+        assertEquals(-1, trackedFpsTaskIdField.getInt(helperBinder))
+        val stoppedCheckMs = lastFpsCheckField.getLong(helperBinder)
+        ShadowLooper.idleMainLooper(2_500L, TimeUnit.MILLISECONDS)
+        assertEquals(stoppedCheckMs, lastFpsCheckField.getLong(helperBinder))
+
+        // 3. Stock monitor runs every STOCK_MONITOR_INTERVAL_MS when interactive, pauses when non-interactive, and resumes on wake
+        ShadowLooper.idleMainLooper(PrivilegedHelperMain.STOCK_MONITOR_INTERVAL_MS, TimeUnit.MILLISECONDS)
+        assertTrue(stockPidQueries >= 1)
+        val countBeforeSleep = stockPidQueries
+
+        sendBoolTx(PrivilegedHelperMain.TRANSACTION_SET_DEVICE_INTERACTIVE, false)
+        ShadowLooper.idleMainLooper(PrivilegedHelperMain.STOCK_MONITOR_INTERVAL_MS * 3, TimeUnit.MILLISECONDS)
+        assertEquals(countBeforeSleep, stockPidQueries)
+
+        sendBoolTx(PrivilegedHelperMain.TRANSACTION_SET_DEVICE_INTERACTIVE, true)
+        ShadowLooper.idleMainLooper(PrivilegedHelperMain.STOCK_MONITOR_INTERVAL_MS + 100L, TimeUnit.MILLISECONDS)
+        assertTrue(stockPidQueries > countBeforeSleep)
+    }
+
     private fun registerMockClientAndCaptureDeathRecipient(
         helperBinder: PrivilegedHelperMain.HelperBinder,
         replaceStock: Boolean

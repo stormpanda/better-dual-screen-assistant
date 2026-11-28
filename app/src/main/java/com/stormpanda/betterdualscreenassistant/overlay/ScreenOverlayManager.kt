@@ -393,6 +393,7 @@ class ScreenOverlayManager(
                 assistantView = composeView
                 assistantLifecycle = lifecycleOwner
                 isAssistantShowing = true
+                PrivilegedBridge.setFpsTrackingActive(true)
                 val pluginRegistry = PluginRegistry.getInstance(context)
                 pluginRegistry.setOverlayShowing(true)
                 val systemNight = (context.resources.configuration.uiMode and
@@ -425,6 +426,7 @@ class ScreenOverlayManager(
             isAssistantShowing = false
             PluginRegistry.getInstance(context).setOverlayShowing(false)
             telemetryMonitor.stop()
+            PrivilegedBridge.setFpsTrackingActive(false)
             repository.reapplyTouchDisableForCurrentMode()
 
             if (immediate) {

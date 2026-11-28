@@ -55,6 +55,7 @@ class ScreenOverlayManagerTest {
         every { PrivilegedBridge.setBacklightPower(any(), any(), any()) } just runs
         every { PrivilegedBridge.updateSavedBrightness(any(), any()) } just runs
         every { PrivilegedBridge.setSystemProperty(any(), any()) } just runs
+        every { PrivilegedBridge.setFpsTrackingActive(any()) } just runs
     }
 
     @After
