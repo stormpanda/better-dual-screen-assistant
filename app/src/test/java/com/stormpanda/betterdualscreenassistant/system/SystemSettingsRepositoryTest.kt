@@ -1397,4 +1397,99 @@ class SystemSettingsRepositoryTest {
 
         repo.unregister()
     }
+
+    @Test
+    fun `settings, cast, overlay, and package refreshes defer while non-interactive and flush on wake`() {
+        fun awaitCondition(timeoutMs: Long = 1500L, predicate: () -> Boolean) {
+            val deadline = System.currentTimeMillis() + timeoutMs
+            while (System.currentTimeMillis() < deadline) {
+                org.robolectric.shadows.ShadowLooper.idleMainLooper()
+                if (predicate()) return
+                Thread.sleep(15L)
+            }
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            assertTrue("Timed out waiting for async condition", predicate())
+        }
+
+        val repo = SystemSettingsRepository(context).also { it.register() }
+        var interactive = false
+        repo.isDeviceInteractiveOverride = { interactive }
+
+        repo.setThemeMode(AppThemeOption.MEGINGIARD_DARK.id)
+        repo.setCustomAccentArgb(0xFFCC0000.toInt())
+        repo.setInjectOsTheme(true)
+        awaitCondition { appliedOsThemes.isNotEmpty() && PrivilegedBridge.hasActiveOsThemeRequest() }
+        appliedOsThemes.clear()
+        reassertOsThemeCalls = 0
+
+        val settingsObserverField = SystemSettingsRepository::class.java
+            .getDeclaredField("settingsObserver").apply { isAccessible = true }
+        val settingsObserver = settingsObserverField.get(repo) as android.database.ContentObserver
+        val overlayReceiverField = SystemSettingsRepository::class.java
+            .getDeclaredField("overlayChangedReceiver").apply { isAccessible = true }
+        val overlayReceiver = overlayReceiverField.get(repo) as android.content.BroadcastReceiver
+        val pkgReceiverField = SystemSettingsRepository::class.java
+            .getDeclaredField("megingiardPackageReceiver").apply { isAccessible = true }
+        val pkgReceiver = pkgReceiverField.get(repo) as android.content.BroadcastReceiver
+        val scheduleCastMethod = SystemSettingsRepository::class.java
+            .getDeclaredMethod("scheduleScreenCastStateRefresh", Long::class.javaPrimitiveType)
+            .apply { isAccessible = true }
+
+        fun getFlag(name: String): Boolean = SystemSettingsRepository::class.java
+            .getDeclaredField(name).apply { isAccessible = true }.getBoolean(repo)
+
+        // 1. Non-display-mode settings change is deferred while non-interactive
+        val initialPerf = repo.performanceMode.value
+        Settings.System.putInt(context.contentResolver, SystemSettingsRepository.KEY_PERFORMANCE_MODE, 2)
+        settingsObserver.onChange(false, Settings.System.getUriFor(SystemSettingsRepository.KEY_PERFORMANCE_MODE))
+        assertEquals(initialPerf, repo.performanceMode.value)
+        assertTrue(getFlag("pendingSettingsRefreshOnWake"))
+
+        // 2. Display-mode changes apply immediately even while non-interactive
+        Settings.System.putInt(context.contentResolver, SystemSettingsRepository.KEY_DUAL_SCREEN_DISPLAY_MODE, 1)
+        settingsObserver.onChange(false, Settings.System.getUriFor(SystemSettingsRepository.KEY_DUAL_SCREEN_DISPLAY_MODE))
+        assertEquals(1, repo.dualScreenDisplayMode.value)
+
+        // 3. Cast, OVERLAY_CHANGED, Megingiard, and ClusterTune refreshes defer while non-interactive
+        scheduleCastMethod.invoke(repo, 0L)
+        overlayReceiver.onReceive(
+            context,
+            android.content.Intent("android.intent.action.OVERLAY_CHANGED").apply {
+                data = android.net.Uri.parse("package:android")
+            }
+        )
+        pkgReceiver.onReceive(
+            context,
+            android.content.Intent(android.content.Intent.ACTION_PACKAGE_CHANGED).apply {
+                data = android.net.Uri.parse("package:com.stormpanda.megingiard")
+            }
+        )
+        pkgReceiver.onReceive(
+            context,
+            android.content.Intent(android.content.Intent.ACTION_PACKAGE_ADDED).apply {
+                data = android.net.Uri.parse("package:${SystemSettingsRepository.CLUSTER_TUNE_PACKAGE}")
+            }
+        )
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(200L, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertEquals(0, reassertOsThemeCalls)
+        assertTrue(getFlag("pendingCastRefreshOnWake"))
+        assertTrue(getFlag("pendingOsThemeCheckOnWake"))
+        assertTrue(getFlag("pendingMegingiardRefreshOnWake"))
+        assertTrue(getFlag("pendingClusterTuneRefreshOnWake"))
+
+        // 4. Wake flush applies deferred refreshes and clears flags
+        interactive = true
+        repo.flushPendingWakeRefreshes()
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(200L, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertEquals(2, repo.performanceMode.value)
+        awaitCondition { reassertOsThemeCalls == 1 }
+        assertFalse(getFlag("pendingSettingsRefreshOnWake"))
+        assertFalse(getFlag("pendingCastRefreshOnWake"))
+        assertFalse(getFlag("pendingOsThemeCheckOnWake"))
+        assertFalse(getFlag("pendingMegingiardRefreshOnWake"))
+        assertFalse(getFlag("pendingClusterTuneRefreshOnWake"))
+
+        repo.isDeviceInteractiveOverride = null
+        repo.unregister()
+    }
 }

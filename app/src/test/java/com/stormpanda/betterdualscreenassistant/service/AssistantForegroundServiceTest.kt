@@ -101,6 +101,7 @@ class AssistantForegroundServiceTest {
             isAccessible = true
         }
         instanceField.set(null, null)
+        service.isDeviceInteractiveOverride = null
     }
 
     private fun setServiceField(name: String, value: Any?) {
@@ -587,5 +588,65 @@ class AssistantForegroundServiceTest {
         } finally {
             unmockkAll()
         }
+    }
+
+    @Test
+    fun `pluginPackageReceiver defers events while non-interactive and flushes on wake`() {
+        val mockPluginRegistry = mockk<com.stormpanda.betterdualscreenassistant.plugin.PluginRegistry>(relaxed = true)
+        setServiceField("pluginRegistry", mockPluginRegistry)
+        var interactive = false
+        service.isDeviceInteractiveOverride = { interactive }
+
+        val pkgReceiverField = AssistantForegroundService::class.java
+            .getDeclaredField("pluginPackageReceiver").apply { isAccessible = true }
+        val pkgReceiver = pkgReceiverField.get(service) as android.content.BroadcastReceiver
+
+        val sysReceiverField = AssistantForegroundService::class.java
+            .getDeclaredField("systemEventsReceiver").apply { isAccessible = true }
+        val sysReceiver = sysReceiverField.get(service) as android.content.BroadcastReceiver
+
+        pkgReceiver.onReceive(
+            context,
+            Intent(Intent.ACTION_PACKAGE_ADDED).apply {
+                data = android.net.Uri.parse("package:com.example.plugin1")
+            }
+        )
+        pkgReceiver.onReceive(
+            context,
+            Intent(Intent.ACTION_PACKAGE_CHANGED).apply {
+                data = android.net.Uri.parse("package:com.example.plugin2")
+                putExtra(Intent.EXTRA_REPLACING, true)
+            }
+        )
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        verify(exactly = 0) { mockPluginRegistry.onPackageChanged(any(), any(), any()) }
+
+        interactive = true
+        sysReceiver.onReceive(context, Intent(Intent.ACTION_SCREEN_ON))
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+
+        verify(atLeast = 1) { mockRepository.flushPendingWakeRefreshes() }
+        verify(timeout = 2_000L, exactly = 1) {
+            mockPluginRegistry.onPackageChanged(Intent.ACTION_PACKAGE_ADDED, "com.example.plugin1", false)
+        }
+        verify(timeout = 2_000L, exactly = 1) {
+            mockPluginRegistry.onPackageChanged(Intent.ACTION_PACKAGE_CHANGED, "com.example.plugin2", true)
+        }
+
+        // Queue overflow (>32 events) collapses into a full refreshPlugins() on wake
+        interactive = false
+        for (i in 0..32) {
+            pkgReceiver.onReceive(
+                context,
+                Intent(Intent.ACTION_PACKAGE_CHANGED).apply {
+                    data = android.net.Uri.parse("package:com.example.plugin$i")
+                }
+            )
+        }
+        interactive = true
+        sysReceiver.onReceive(context, Intent(Intent.ACTION_USER_PRESENT))
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+
+        verify(timeout = 2_000L, exactly = 1) { mockPluginRegistry.refreshPlugins() }
     }
 }

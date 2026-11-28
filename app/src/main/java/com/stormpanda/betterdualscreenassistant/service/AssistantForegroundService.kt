@@ -12,6 +12,7 @@ import android.content.IntentFilter
 import android.content.res.Configuration
 import android.graphics.drawable.Icon
 import android.os.IBinder
+import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
 import com.stormpanda.betterdualscreenassistant.MainActivity
@@ -60,6 +61,7 @@ class AssistantForegroundService : Service() {
         private const val MODERN_BROADCAST_REFREEZE_FALLBACK_MS = 650L
         private const val POST_SCREEN_STOCK_CHECK_DELAY_LEGACY_MS = 500L
         private const val POST_SCREEN_STOCK_CHECK_DELAY_MODERN_MS = 1_000L
+        private const val MAX_DEFERRED_PLUGIN_PACKAGE_EVENTS = 32
 
         @Volatile
         var instance: AssistantForegroundService? = null
@@ -99,7 +101,27 @@ class AssistantForegroundService : Service() {
     private var lastLocaleTags: String = ""
     private var lastNightModeMask: Int = 0
 
+    private data class DeferredPluginPackageEvent(
+        val action: String?,
+        val pkg: String?,
+        val replacing: Boolean
+    )
+
+    private val deferredPluginEventsLock = Any()
+    private val deferredPluginEvents = ArrayDeque<DeferredPluginPackageEvent>()
+    private var deferredPluginFullRefresh = false
+
+    internal var isDeviceInteractiveOverride: (() -> Boolean)? = null
     internal var modernParallelBroadcastQueueOverride: Boolean? = null
+
+    private fun isDeviceInteractive(): Boolean {
+        isDeviceInteractiveOverride?.let { return it() }
+        return try {
+            getSystemService(PowerManager::class.java)?.isInteractive != false
+        } catch (_: Throwable) {
+            true
+        }
+    }
 
     internal fun usesModernParallelBroadcastQueue(): Boolean =
         modernParallelBroadcastQueueOverride ?: (android.os.Build.VERSION.SDK_INT >= 34)
@@ -216,15 +238,19 @@ class AssistantForegroundService : Service() {
                 Intent.ACTION_SCREEN_ON -> {
                     PrivilegedBridge.setDeviceInteractive(true)
                     overlayManager.onDeviceScreenInteractiveChanged(true)
+                    repository.flushPendingWakeRefreshes()
                     repository.resyncFloatingIconGestureGuard()
                     repository.requestOsThemeIntegrityCheck()
+                    flushDeferredPluginPackageEvents()
                     schedulePostScreenBroadcastStockCheck()
                 }
                 Intent.ACTION_USER_PRESENT -> {
                     repository.handleUserPresentImePinMode()
                     overlayManager.onDeviceScreenInteractiveChanged(true)
+                    repository.flushPendingWakeRefreshes()
                     repository.resyncFloatingIconGestureGuard()
                     repository.requestOsThemeIntegrityCheck()
+                    flushDeferredPluginPackageEvents()
                     schedulePostScreenBroadcastStockCheck()
                 }
                 Intent.ACTION_CLOSE_SYSTEM_DIALOGS -> {
@@ -243,8 +269,54 @@ class AssistantForegroundService : Service() {
             val action = intent?.action
             val pkg = intent?.data?.schemeSpecificPart
             val replacing = intent?.getBooleanExtra(Intent.EXTRA_REPLACING, false) == true
+            if (!isDeviceInteractive()) {
+                synchronized(deferredPluginEventsLock) {
+                    if (!deferredPluginFullRefresh) {
+                        if (deferredPluginEvents.size >= MAX_DEFERRED_PLUGIN_PACKAGE_EVENTS) {
+                            deferredPluginEvents.clear()
+                            deferredPluginFullRefresh = true
+                        } else {
+                            deferredPluginEvents.addLast(
+                                DeferredPluginPackageEvent(
+                                    action = action,
+                                    pkg = pkg,
+                                    replacing = replacing
+                                )
+                            )
+                        }
+                    }
+                }
+                return
+            }
             serviceScope.launch(Dispatchers.IO) {
                 pluginRegistry.onPackageChanged(action, pkg, replacing)
+            }
+        }
+    }
+
+    private fun flushDeferredPluginPackageEvents() {
+        if (!::pluginRegistry.isInitialized) return
+        val fullRefresh: Boolean
+        val events: List<DeferredPluginPackageEvent>
+        synchronized(deferredPluginEventsLock) {
+            fullRefresh = deferredPluginFullRefresh
+            deferredPluginFullRefresh = false
+            events = if (!fullRefresh && deferredPluginEvents.isNotEmpty()) {
+                deferredPluginEvents.toList().also { deferredPluginEvents.clear() }
+            } else {
+                deferredPluginEvents.clear()
+                emptyList()
+            }
+        }
+        if (fullRefresh) {
+            serviceScope.launch(Dispatchers.IO) {
+                pluginRegistry.refreshPlugins()
+            }
+        } else if (events.isNotEmpty()) {
+            serviceScope.launch(Dispatchers.IO) {
+                for (event in events) {
+                    pluginRegistry.onPackageChanged(event.action, event.pkg, event.replacing)
+                }
             }
         }
     }
@@ -542,6 +614,10 @@ class AssistantForegroundService : Service() {
         instance = null
         postBroadcastStockCheckJob?.cancel()
         fallbackBroadcastRefreezeJob?.cancel()
+        synchronized(deferredPluginEventsLock) {
+            deferredPluginEvents.clear()
+            deferredPluginFullRefresh = false
+        }
         try {
             unregisterReceiver(preOrderedScreenReceiver)
         } catch (_: Throwable) {

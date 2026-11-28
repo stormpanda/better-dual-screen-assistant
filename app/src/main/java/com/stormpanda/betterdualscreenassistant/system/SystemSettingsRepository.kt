@@ -242,6 +242,26 @@ class SystemSettingsRepository(private val context: Context) {
     @Volatile
     private var pendingBlankedBottomLinear: Float? = null
 
+    internal var isDeviceInteractiveOverride: (() -> Boolean)? = null
+
+    @Volatile
+    private var pendingSettingsRefreshOnWake: Boolean = false
+
+    @Volatile
+    private var pendingBrightnessRefreshOnWake: Boolean = false
+
+    @Volatile
+    private var pendingCastRefreshOnWake: Boolean = false
+
+    @Volatile
+    private var pendingOsThemeCheckOnWake: Boolean = false
+
+    @Volatile
+    private var pendingMegingiardRefreshOnWake: Boolean = false
+
+    @Volatile
+    private var pendingClusterTuneRefreshOnWake: Boolean = false
+
     internal fun consumePendingBlankedTopLinear(): Float? {
         val v = pendingBlankedTopLinear
         pendingBlankedTopLinear = null
@@ -586,6 +606,23 @@ class SystemSettingsRepository(private val context: Context) {
     private val settingsObserver = object : ContentObserver(mainHandler) {
         override fun onChange(selfChange: Boolean, uri: Uri?) {
             val lastSegment = uri?.lastPathSegment
+            if (!isDeviceInteractive()) {
+                if (lastSegment == KEY_DUAL_SCREEN_DISPLAY_MODE) {
+                    refreshAll(
+                        refreshDisplayBrightness = false,
+                        refreshMegingiardTheme = false
+                    )
+                    return
+                }
+                pendingSettingsRefreshOnWake = true
+                if (uri == null ||
+                    lastSegment == "screen_brightness" ||
+                    lastSegment == KEY_DUAL_SCREEN_BRIGHTNESS_LEVEL
+                ) {
+                    pendingBrightnessRefreshOnWake = true
+                }
+                return
+            }
             if (lastSegment == "screen_brightness") {
                 if (!isInSelfBrightnessGraceWindow()) {
                     onExternalDisplayBrightnessChanged(0, fromDisplayListener = false)
@@ -841,6 +878,10 @@ class SystemSettingsRepository(private val context: Context) {
             if (intent?.action != ACTION_OVERLAY_CHANGED) return
             val pkg = intent.data?.schemeSpecificPart
             if (pkg == null || pkg == "android") {
+                if (!isDeviceInteractive()) {
+                    pendingOsThemeCheckOnWake = true
+                    return
+                }
                 requestOsThemeIntegrityCheck()
             }
         }
@@ -850,9 +891,17 @@ class SystemSettingsRepository(private val context: Context) {
         override fun onReceive(context: Context?, intent: Intent?) {
             val pkg = intent?.data?.schemeSpecificPart ?: return
             if (pkg == "com.stormpanda.megingiard" || pkg == "com.stormpanda.megingiard.debug") {
+                if (!isDeviceInteractive()) {
+                    pendingMegingiardRefreshOnWake = true
+                    return
+                }
                 registerMegingiardContentObservers()
                 refreshMegingiardSyncedThemeAsync(changedUri = null, debounceOsSyncMs = 0L)
             } else if (pkg == CLUSTER_TUNE_PACKAGE) {
+                if (!isDeviceInteractive()) {
+                    pendingClusterTuneRefreshOnWake = true
+                    return
+                }
                 refreshClusterTuneInstalled()
             }
         }
@@ -1047,6 +1096,12 @@ class SystemSettingsRepository(private val context: Context) {
         mainHandler.removeCallbacks(floatingIconLateResyncRunnable)
         mainHandler.removeCallbacks(castRefreshRunnable)
         mainHandler.removeCallbacks(castPostDisconnectRefreshRunnable)
+        pendingSettingsRefreshOnWake = false
+        pendingBrightnessRefreshOnWake = false
+        pendingCastRefreshOnWake = false
+        pendingOsThemeCheckOnWake = false
+        pendingMegingiardRefreshOnWake = false
+        pendingClusterTuneRefreshOnWake = false
         if (pendingRefreshRateTarget != null) {
             commitPendingRefreshRate()
         }
@@ -1219,7 +1274,44 @@ class SystemSettingsRepository(private val context: Context) {
         return (displayId == 0 && mode == 2) || (displayId == bottomDisplayId && mode == 1)
     }
 
+    fun flushPendingWakeRefreshes() {
+        val settingsDirty = pendingSettingsRefreshOnWake
+        val brightnessDirty = pendingBrightnessRefreshOnWake
+        val castDirty = pendingCastRefreshOnWake
+        val osThemeDirty = pendingOsThemeCheckOnWake
+        val megingiardDirty = pendingMegingiardRefreshOnWake
+        val clusterTuneDirty = pendingClusterTuneRefreshOnWake
+
+        pendingSettingsRefreshOnWake = false
+        pendingBrightnessRefreshOnWake = false
+        pendingCastRefreshOnWake = false
+        pendingOsThemeCheckOnWake = false
+        pendingMegingiardRefreshOnWake = false
+        pendingClusterTuneRefreshOnWake = false
+
+        if (settingsDirty || brightnessDirty) {
+            refreshAll(
+                refreshDisplayBrightness = brightnessDirty && !isInSelfBrightnessGraceWindow(),
+                refreshMegingiardTheme = false
+            )
+        }
+        if (castDirty) {
+            scheduleScreenCastStateRefresh(delayMs = 0L)
+        }
+        if (osThemeDirty) {
+            requestOsThemeIntegrityCheck()
+        }
+        if (megingiardDirty) {
+            registerMegingiardContentObservers()
+            refreshMegingiardSyncedThemeAsync(changedUri = null, debounceOsSyncMs = 0L)
+        }
+        if (clusterTuneDirty) {
+            refreshClusterTuneInstalled()
+        }
+    }
+
     private fun isDeviceInteractive(): Boolean {
+        isDeviceInteractiveOverride?.let { return it() }
         return try {
             powerManager?.isInteractive != false
         } catch (_: Throwable) {
@@ -3238,6 +3330,11 @@ class SystemSettingsRepository(private val context: Context) {
     }
 
     private fun scheduleScreenCastStateRefresh(delayMs: Long = 0L) {
+        if (!isDeviceInteractive()) {
+            pendingCastRefreshOnWake = true
+            mainHandler.removeCallbacks(castRefreshRunnable)
+            return
+        }
         val now = SystemClock.elapsedRealtime()
         val settleRemainingMs = castDisconnectSettleUntilElapsedMs - now
         if (settleRemainingMs > 0L && delayMs < settleRemainingMs) {
