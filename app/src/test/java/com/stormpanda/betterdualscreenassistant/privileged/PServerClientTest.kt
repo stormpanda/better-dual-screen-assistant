@@ -1,10 +1,14 @@
 package com.stormpanda.betterdualscreenassistant.privileged
 
+import android.app.AppOpsManager
+import android.app.Application
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Binder
 import android.os.IBinder
 import android.os.Parcel
+import android.os.PowerManager
+import android.os.Process
 import androidx.test.core.app.ApplicationProvider
 import com.stormpanda.betterdualscreenassistant.system.DeviceProfile
 import com.stormpanda.betterdualscreenassistant.system.SystemSettingsRepository
@@ -18,6 +22,8 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowSettings
 import java.util.concurrent.CopyOnWriteArrayList
 
 @RunWith(RobolectricTestRunner::class)
@@ -48,6 +54,7 @@ class PServerClientTest {
         PServerClient.stockPollIntervalMs = 0L
         PServerClient.stockStartupSettleMs = 0L
         PServerClient.stockStartupFallbackSleepMs = 0L
+        PServerClient.permissionStatusOverride = null
         setCachedBinder(createFakePServerBinder())
     }
 
@@ -62,6 +69,7 @@ class PServerClientTest {
         PServerClient.stockPollIntervalMs = 80L
         PServerClient.stockStartupSettleMs = 200L
         PServerClient.stockStartupFallbackSleepMs = 800L
+        PServerClient.permissionStatusOverride = null
         setCachedBinder(null)
     }
 
@@ -143,6 +151,15 @@ class PServerClientTest {
 
     @Test
     fun `ensurePermissionsGranted executes grant commands for valid package and skips invalid package`() {
+        PServerClient.permissionStatusOverride = { _, _ ->
+            PServerClient.PermissionStatus(
+                canDrawOverlays = false,
+                canWriteSettings = false,
+                hasUsageStatsAppOp = false,
+                grantedRuntimePermissions = emptySet(),
+                ignoringBatteryOptimizations = false
+            )
+        }
         PServerClient.ensurePermissionsGranted(context)
         val cmds = executedCommands.map { it.first }
         assertEquals(10, cmds.size)
@@ -384,5 +401,76 @@ class PServerClientTest {
         val finalEnableIdx = cmds.lastIndexOf("pm enable com.retroidpocket.dualscreen.assistant/.services.TccServices")
         assertTrue(stop1003Idx >= 0)
         assertTrue(finalEnableIdx > stop1003Idx)
+    }
+
+    @Test
+    fun `ensurePermissionsGranted skips already-granted permissions and executes only missing commands`() {
+        val app = context.applicationContext as Application
+        val pkg = context.packageName
+        val appOps = context.getSystemService(AppOpsManager::class.java)
+        val pm = context.getSystemService(PowerManager::class.java)
+        val allRuntimePerms = setOf(
+            android.Manifest.permission.WRITE_SECURE_SETTINGS,
+            android.Manifest.permission.PACKAGE_USAGE_STATS,
+            android.Manifest.permission.POST_NOTIFICATIONS,
+            android.Manifest.permission.BLUETOOTH_CONNECT
+        )
+
+        // 1. All permissions granted via override -> zero shell commands
+        PServerClient.permissionStatusOverride = { _, _ ->
+            PServerClient.PermissionStatus(
+                canDrawOverlays = true,
+                canWriteSettings = true,
+                hasUsageStatsAppOp = true,
+                grantedRuntimePermissions = allRuntimePerms,
+                ignoringBatteryOptimizations = true
+            )
+        }
+        executedCommands.clear()
+        PServerClient.ensurePermissionsGranted(context)
+        assertTrue("Expected zero shell commands when all permissions are already granted", executedCommands.isEmpty())
+
+        // 2. Only WRITE_SETTINGS and battery optimization exemption missing -> only those 3 commands run
+        PServerClient.permissionStatusOverride = { _, _ ->
+            PServerClient.PermissionStatus(
+                canDrawOverlays = true,
+                canWriteSettings = false,
+                hasUsageStatsAppOp = true,
+                grantedRuntimePermissions = allRuntimePerms,
+                ignoringBatteryOptimizations = false
+            )
+        }
+        PServerClient.ensurePermissionsGranted(context)
+        assertEquals(
+            listOf(
+                "appops set '$pkg' WRITE_SETTINGS allow",
+                "appops set --uid '$pkg' WRITE_SETTINGS allow",
+                "dumpsys deviceidle whitelist +$pkg"
+            ),
+            executedCommands.map { it.first }
+        )
+
+        // 3. Live readPermissionStatus path under Robolectric shadows
+        PServerClient.permissionStatusOverride = null
+        executedCommands.clear()
+        try {
+            ShadowSettings.setCanDrawOverlays(true)
+            shadowOf(appOps).setMode(
+                AppOpsManager.OPSTR_GET_USAGE_STATS,
+                Process.myUid(),
+                pkg,
+                AppOpsManager.MODE_ALLOWED
+            )
+            shadowOf(app).grantPermissions(*allRuntimePerms.toTypedArray())
+            shadowOf(pm).setIgnoringBatteryOptimizations(pkg, true)
+
+            PServerClient.ensurePermissionsGranted(context)
+            assertTrue(
+                "Expected zero shell commands from live readPermissionStatus when Robolectric shadows are granted",
+                executedCommands.isEmpty()
+            )
+        } finally {
+            ShadowSettings.setCanDrawOverlays(false)
+        }
     }
 }

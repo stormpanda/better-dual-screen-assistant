@@ -1,11 +1,15 @@
 package com.stormpanda.betterdualscreenassistant.privileged
 
 import android.annotation.SuppressLint
+import android.app.AppOpsManager
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.IBinder
 import android.os.Parcel
+import android.os.PowerManager
+import android.os.Process
 import android.os.SystemClock
+import android.provider.Settings
 import android.util.Log
 import com.stormpanda.betterdualscreenassistant.system.DeviceProfile
 import com.stormpanda.betterdualscreenassistant.system.DirectBootPrefs
@@ -68,7 +72,11 @@ object PServerClient {
             val serviceManager = Class.forName("android.os.ServiceManager")
             val getService = serviceManager.getMethod("getService", String::class.java)
             val binder = getService.invoke(null, SERVICE_NAME) as? IBinder
-            cachedBinder = binder
+            if (binder != null) {
+                cachedBinder = binder
+            } else if (cachedBinder === current) {
+                cachedBinder = null
+            }
             binder
         } catch (t: Throwable) {
             Log.e(TAG, "Failed to obtain $SERVICE_NAME binder", t)
@@ -102,22 +110,110 @@ object PServerClient {
         }
     }
 
-    fun ensurePermissionsGranted(context: Context) {
-        val pkg = context.packageName
-        if (!isValidPackageName(pkg)) return
-        val qPkg = shellQuote(pkg)
-        val commands = listOf(
-            "appops set $qPkg SYSTEM_ALERT_WINDOW allow",
-            "appops set $qPkg WRITE_SETTINGS allow",
-            "appops set $qPkg GET_USAGE_STATS allow",
-            "appops set --uid $qPkg SYSTEM_ALERT_WINDOW allow",
-            "appops set --uid $qPkg WRITE_SETTINGS allow",
-            "pm grant $qPkg android.permission.WRITE_SECURE_SETTINGS",
-            "pm grant $qPkg android.permission.PACKAGE_USAGE_STATS",
-            "pm grant $qPkg android.permission.POST_NOTIFICATIONS",
-            "pm grant $qPkg android.permission.BLUETOOTH_CONNECT",
-            "dumpsys deviceidle whitelist +$pkg"
+    internal data class PermissionStatus(
+        val canDrawOverlays: Boolean,
+        val canWriteSettings: Boolean,
+        val hasUsageStatsAppOp: Boolean,
+        val grantedRuntimePermissions: Set<String>,
+        val ignoringBatteryOptimizations: Boolean
+    )
+
+    internal var permissionStatusOverride: ((Context, String) -> PermissionStatus)? = null
+
+    private fun readPermissionStatus(context: Context, pkg: String): PermissionStatus {
+        val canDrawOverlays = try {
+            Settings.canDrawOverlays(context)
+        } catch (_: Throwable) {
+            false
+        }
+        val canWriteSettings = try {
+            Settings.System.canWrite(context)
+        } catch (_: Throwable) {
+            false
+        }
+        val hasUsageStatsAppOp = try {
+            val appOps = context.getSystemService(AppOpsManager::class.java)
+            @Suppress("DEPRECATION")
+            appOps?.unsafeCheckOpNoThrow(
+                AppOpsManager.OPSTR_GET_USAGE_STATS,
+                Process.myUid(),
+                pkg
+            ) == AppOpsManager.MODE_ALLOWED
+        } catch (_: Throwable) {
+            false
+        }
+        val runtimePerms = listOf(
+            android.Manifest.permission.WRITE_SECURE_SETTINGS,
+            android.Manifest.permission.PACKAGE_USAGE_STATS,
+            android.Manifest.permission.POST_NOTIFICATIONS,
+            android.Manifest.permission.BLUETOOTH_CONNECT
         )
+        val grantedRuntime = HashSet<String>(runtimePerms.size)
+        for (perm in runtimePerms) {
+            val granted = try {
+                context.checkSelfPermission(perm) == PackageManager.PERMISSION_GRANTED
+            } catch (_: Throwable) {
+                false
+            }
+            if (granted) {
+                grantedRuntime.add(perm)
+            }
+        }
+        val ignoringBatteryOpt = try {
+            context.getSystemService(PowerManager::class.java)
+                ?.isIgnoringBatteryOptimizations(pkg) == true
+        } catch (_: Throwable) {
+            false
+        }
+        return PermissionStatus(
+            canDrawOverlays = canDrawOverlays,
+            canWriteSettings = canWriteSettings,
+            hasUsageStatsAppOp = hasUsageStatsAppOp,
+            grantedRuntimePermissions = grantedRuntime,
+            ignoringBatteryOptimizations = ignoringBatteryOpt
+        )
+    }
+
+    internal fun collectMissingPermissionCommands(context: Context): List<String> {
+        val pkg = context.packageName
+        if (!isValidPackageName(pkg)) return emptyList()
+        val qPkg = shellQuote(pkg)
+        val status = permissionStatusOverride?.invoke(context, pkg) ?: readPermissionStatus(context, pkg)
+        val missing = mutableListOf<String>()
+
+        if (!status.canDrawOverlays) {
+            missing.add("appops set $qPkg SYSTEM_ALERT_WINDOW allow")
+            missing.add("appops set --uid $qPkg SYSTEM_ALERT_WINDOW allow")
+        }
+        if (!status.canWriteSettings) {
+            missing.add("appops set $qPkg WRITE_SETTINGS allow")
+            missing.add("appops set --uid $qPkg WRITE_SETTINGS allow")
+        }
+        if (!status.hasUsageStatsAppOp) {
+            missing.add("appops set $qPkg GET_USAGE_STATS allow")
+        }
+
+        val runtimePerms = listOf(
+            android.Manifest.permission.WRITE_SECURE_SETTINGS,
+            android.Manifest.permission.PACKAGE_USAGE_STATS,
+            android.Manifest.permission.POST_NOTIFICATIONS,
+            android.Manifest.permission.BLUETOOTH_CONNECT
+        )
+        for (perm in runtimePerms) {
+            if (perm !in status.grantedRuntimePermissions) {
+                missing.add("pm grant $qPkg $perm")
+            }
+        }
+
+        if (!status.ignoringBatteryOptimizations) {
+            missing.add("dumpsys deviceidle whitelist +$pkg")
+        }
+
+        return missing
+    }
+
+    fun ensurePermissionsGranted(context: Context) {
+        val commands = collectMissingPermissionCommands(context)
         for (cmd in commands) {
             exec(cmd, wait = true)
         }
