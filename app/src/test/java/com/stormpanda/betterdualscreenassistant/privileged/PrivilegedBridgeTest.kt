@@ -797,4 +797,145 @@ class PrivilegedBridgeTest {
             PServerClient.permissionStatusOverride = null
         }
     }
+
+    private fun connectFakeNativeDaemon(
+        opHandler: (op: Int, payload: ByteArray) -> Pair<Int, ByteArray> = { _, _ ->
+            NativeHelperClient.STATUS_OK to ByteArray(0)
+        }
+    ) {
+        NativeHelperClient.transportFactory = { _ ->
+            object : NativeSocketTransport {
+                private var respBytes = ByteArray(0)
+                private var respPos = 0
+                private val writeBuf = java.io.ByteArrayOutputStream()
+
+                override val outputStream = object : java.io.OutputStream() {
+                    override fun write(b: Int) = writeBuf.write(b)
+                    override fun write(b: ByteArray, off: Int, len: Int) = writeBuf.write(b, off, len)
+                    override fun flush() {
+                        val bytes = writeBuf.toByteArray()
+                        if (bytes.size < 12) return
+                        val bb = java.nio.ByteBuffer.wrap(bytes).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+                        val op = bb.int
+                        val reqId = bb.int
+                        val plen = bb.int
+                        val payload = ByteArray(plen)
+                        bb.get(payload)
+                        writeBuf.reset()
+                        val (status, respPayload) = when (op) {
+                            NativeHelperClient.OP_REGISTER_CLIENT,
+                            NativeHelperClient.OP_PING ->
+                                NativeHelperClient.STATUS_OK to java.nio.ByteBuffer.allocate(4)
+                                    .order(java.nio.ByteOrder.LITTLE_ENDIAN)
+                                    .putInt(NativeHelperClient.PROTOCOL_VERSION)
+                                    .array()
+                            else -> opHandler(op, payload)
+                        }
+                        val hdr = java.nio.ByteBuffer.allocate(12)
+                            .order(java.nio.ByteOrder.LITTLE_ENDIAN)
+                            .putInt(reqId)
+                            .putInt(status)
+                            .putInt(respPayload.size)
+                            .array()
+                        respBytes = hdr + respPayload
+                        respPos = 0
+                    }
+                }
+
+                override val inputStream = object : java.io.InputStream() {
+                    override fun read(): Int =
+                        if (respPos < respBytes.size) respBytes[respPos++].toInt() and 0xff else -1
+
+                    override fun read(b: ByteArray, off: Int, len: Int): Int {
+                        if (respPos >= respBytes.size) return -1
+                        val n = minOf(len, respBytes.size - respPos)
+                        System.arraycopy(respBytes, respPos, b, off, n)
+                        respPos += n
+                        return n
+                    }
+                }
+
+                override fun close() {}
+            }
+        }
+        assertTrue(
+            NativeHelperClient.connectAndRegister(
+                appPackageName = PrivilegedHelperMain.APP_PACKAGE_NAME,
+                stockPackageName = "com.retroidpocket.dualscreen.assistant",
+                replaceStockPreferred = true,
+                blankViaBacklightSysfs = true,
+                osThemeActiveHint = false
+            )
+        )
+    }
+
+    @Test
+    fun `native daemon routes fast and stock RPCs without spawning Java helper`() {
+        val nativeOps = java.util.concurrent.CopyOnWriteArrayList<Int>()
+        connectFakeNativeDaemon { op, _ ->
+            nativeOps.add(op)
+            when (op) {
+                NativeHelperClient.OP_READ_FILE -> {
+                    val v = "41500".toByteArray(Charsets.UTF_8)
+                    NativeHelperClient.STATUS_OK to (
+                        java.nio.ByteBuffer.allocate(4).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+                            .putInt(v.size).array() + v
+                        )
+                }
+                NativeHelperClient.OP_SET_BACKLIGHT_POWER ->
+                    NativeHelperClient.STATUS_OK to byteArrayOf(1)
+                NativeHelperClient.OP_SET_STOCK_FROZEN_FOR_BROADCAST ->
+                    NativeHelperClient.STATUS_OK to byteArrayOf(1)
+                NativeHelperClient.OP_SUPPRESS_STOCK_ASSISTANT ->
+                    NativeHelperClient.STATUS_OK to byteArrayOf(1)
+                NativeHelperClient.OP_IS_STOCK_ASSISTANT_ACTIVE ->
+                    NativeHelperClient.STATUS_OK to byteArrayOf(0)
+                else -> NativeHelperClient.STATUS_OK to ByteArray(0)
+            }
+        }
+        PrivilegedBridge.nativeBinaryExistsOverride = { true }
+
+        assertEquals("41500", PrivilegedBridge.readSysfsFile("/sys/class/hwmon/hwmon0/temp1_input"))
+        PrivilegedBridge.setBacklightPower(context, 1, true)
+        PrivilegedBridge.setStockProcessFrozenForBroadcast(false, context)
+        assertEquals(true, PrivilegedBridge.suppressStockAssistant())
+        assertEquals(false, PrivilegedBridge.isStockAssistantActive())
+
+        assertTrue(NativeHelperClient.OP_READ_FILE in nativeOps)
+        assertTrue(NativeHelperClient.OP_SET_BACKLIGHT_POWER in nativeOps)
+        assertTrue(NativeHelperClient.OP_SET_STOCK_FROZEN_FOR_BROADCAST in nativeOps)
+        assertTrue(NativeHelperClient.OP_SUPPRESS_STOCK_ASSISTANT in nativeOps)
+        assertTrue(NativeHelperClient.OP_IS_STOCK_ASSISTANT_ACTIVE in nativeOps)
+        assertTrue(pServerCommands.none { it.contains("launch_helper.sh") })
+    }
+
+    @Test
+    fun `setDeviceInteractive false shuts down unpinned Java worker immediately when native daemon connected`() {
+        connectFakeNativeDaemon()
+        var workerShutdownCalled = false
+        val workerBinder = mockk<IBinder>(relaxed = true)
+        every { workerBinder.isBinderAlive } returns true
+        every { workerBinder.transact(any(), any(), any(), any()) } answers {
+            val code = firstArg<Int>()
+            val reply = thirdArg<Parcel?>()
+            reply?.writeNoException()
+            when (code) {
+                PrivilegedHelperMain.TRANSACTION_PING ->
+                    reply?.writeInt(PrivilegedHelperMain.HELPER_PROTOCOL_VERSION)
+                PrivilegedHelperMain.TRANSACTION_SHUTDOWN ->
+                    workerShutdownCalled = true
+            }
+            true
+        }
+
+        PrivilegedBridge.onHelperBinderReceived(workerBinder, context)
+        assertFalse(PrivilegedBridge.isJavaWorkerPinned())
+
+        PrivilegedBridge.setDeviceInteractive(false)
+        val deadline = System.currentTimeMillis() + 2_000L
+        while (System.currentTimeMillis() < deadline && !workerShutdownCalled) {
+            Thread.sleep(15L)
+        }
+        assertTrue("Expected unpinned Java worker to shut down on screen off", workerShutdownCalled)
+    }
 }

@@ -6,17 +6,22 @@ import android.hardware.display.DisplayManager
 import android.os.Binder
 import android.os.IBinder
 import android.os.Parcel
+import android.os.Process
 import android.util.Log
 import com.stormpanda.betterdualscreenassistant.system.DeviceProfile
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * High-speed bridge to [PrivilegedHelperMain] with automatic fallback to in-process calls
@@ -27,12 +32,32 @@ object PrivilegedBridge {
     private const val TAG = "PrivilegedBridge"
     internal const val PRIVILEGED_OVERLAY_WINDOW_TYPE = 2021
     private const val HELPER_SPAWN_COOLDOWN_MS = 1_500L
+    private const val DEFAULT_WORKER_IDLE_TIMEOUT_MS = 30_000L
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val isSpawning = AtomicBoolean(false)
+    private val isWorkerSpawning = AtomicBoolean(false)
+    private val spawnGeneration = AtomicLong(0L)
     private val clientToken = Binder()
 
     @Volatile
+    private var cachedAppContext: Context? = null
+
+    @Volatile
     private var lastSpawnAttemptElapsedMs: Long = 0L
+
+    @Volatile
+    private var lastWorkerSpawnAttemptElapsedMs: Long = 0L
+
+    @Volatile
+    internal var workerIdleTimeoutMs: Long = DEFAULT_WORKER_IDLE_TIMEOUT_MS
+
+    internal var nativeBinaryExistsOverride: (() -> Boolean)? = null
+
+    @Volatile
+    private var workerIdleShutdownJob: Job? = null
+
+    @Volatile
+    private var screenRecordingActiveHint: Boolean = false
 
     @Volatile
     private var helperBinder: IBinder? = null
@@ -89,12 +114,64 @@ object PrivilegedBridge {
     private val _isHelperConnected = MutableStateFlow(false)
     val isHelperConnected: StateFlow<Boolean> = _isHelperConnected.asStateFlow()
 
+    private fun updateHelperConnectedState() {
+        _isHelperConnected.value =
+            NativeHelperClient.isConnected() || (helperBinder?.isBinderAlive == true)
+    }
+
+    internal fun isJavaWorkerPinned(): Boolean =
+        (fpsTrackingActive && deviceInteractive) ||
+            (topScreenBlanked && topScreenShowCoverWindow) ||
+            (bottomScreenBlanked && bottomScreenShowCoverWindow) ||
+            screenRecordingActiveHint
+
+    private fun touchJavaWorkerActivity() {
+        if (!NativeHelperClient.isConnected()) return
+        val binder = helperBinder ?: return
+        if (!binder.isBinderAlive) return
+        if (isJavaWorkerPinned()) {
+            workerIdleShutdownJob?.cancel()
+            workerIdleShutdownJob = null
+            return
+        }
+        scheduleJavaWorkerIdleShutdown()
+    }
+
+    private fun scheduleJavaWorkerIdleShutdown() {
+        workerIdleShutdownJob?.cancel()
+        val timeout = workerIdleTimeoutMs.coerceAtLeast(100L)
+        workerIdleShutdownJob = scope.launch {
+            delay(timeout)
+            if (NativeHelperClient.isConnected() && !isJavaWorkerPinned()) {
+                shutdownJavaWorkerNow()
+            }
+        }
+    }
+
+    private fun shutdownJavaWorkerNow() {
+        workerIdleShutdownJob?.cancel()
+        workerIdleShutdownJob = null
+        val binder = helperBinder ?: return
+        if (helperBinder === binder) {
+            helperBinder = null
+        }
+        updateHelperConnectedState()
+        if (binder.isBinderAlive) {
+            shutdownHelperBinder(binder)
+        }
+    }
+
     fun onHelperBinderReceived(binder: IBinder, context: Context? = null) {
+        context?.applicationContext?.let { cachedAppContext = it }
         if (!pingBinder(binder)) {
             Log.w(TAG, "Received outdated PrivilegedHelperMain binder; shutting it down")
             shutdownHelperBinder(binder)
             if (context != null) {
-                ensureStarted(context)
+                if (NativeHelperClient.isConnected()) {
+                    ensureJavaWorkerStarted(context, workerOnly = true)
+                } else {
+                    ensureStarted(context)
+                }
             }
             return
         }
@@ -107,15 +184,18 @@ object PrivilegedBridge {
                 Log.w(TAG, "PrivilegedHelperMain binder died")
                 if (helperBinder === binder) {
                     helperBinder = null
-                    _isHelperConnected.value = false
+                    workerIdleShutdownJob?.cancel()
+                    workerIdleShutdownJob = null
+                    updateHelperConnectedState()
                 }
             }, 0)
         } catch (_: Throwable) {
         }
         helperBinder = binder
-        _isHelperConnected.value = true
+        updateHelperConnectedState()
         installPrivilegedWindowSession()
         registerClientWithHelper(binder)
+        touchJavaWorkerActivity()
         if (!deviceInteractive) {
             dispatchDeviceInteractiveToBinder(binder, false)
         }
@@ -207,16 +287,38 @@ object PrivilegedBridge {
 
     fun setFpsTrackingActive(active: Boolean) {
         fpsTrackingActive = active
-        val binder = helperBinder ?: return
-        if (!binder.isBinderAlive) return
+        if (!active) {
+            touchJavaWorkerActivity()
+        } else {
+            workerIdleShutdownJob?.cancel()
+            workerIdleShutdownJob = null
+        }
+        val binder = helperBinder
+        if (binder == null || !binder.isBinderAlive) {
+            if (active && deviceInteractive) {
+                cachedAppContext?.let { ensureJavaWorkerStarted(it) }
+            }
+            return
+        }
         dispatchFpsTrackingActiveToBinder(binder, active)
     }
 
     fun setDeviceInteractive(interactive: Boolean) {
         deviceInteractive = interactive
-        val binder = helperBinder ?: return
-        if (!binder.isBinderAlive) return
-        dispatchDeviceInteractiveToBinder(binder, interactive)
+        scope.launch {
+            NativeHelperClient.setDeviceInteractive(interactive)
+        }
+        val binder = helperBinder
+        if (binder != null && binder.isBinderAlive) {
+            dispatchDeviceInteractiveToBinder(binder, interactive)
+        }
+        if (!interactive && NativeHelperClient.isConnected() && !isJavaWorkerPinned() && binder != null) {
+            scope.launch {
+                if (NativeHelperClient.isConnected() && !isJavaWorkerPinned()) {
+                    shutdownJavaWorkerNow()
+                }
+            }
+        }
     }
 
     private fun dispatchFpsTrackingActiveToBinder(binder: IBinder, active: Boolean) {
@@ -256,6 +358,13 @@ object PrivilegedBridge {
     }
 
     private fun syncWatchdogStateToHelper() {
+        val osThemeHint = hasActiveOsThemeRequest()
+        if (NativeHelperClient.isConnected()) {
+            scope.launch {
+                NativeHelperClient.updateWatchdogState(replaceStockPreferred, osThemeHint)
+                NativeHelperClient.setStockSuppressionActive(replaceStockPreferred)
+            }
+        }
         val binder = helperBinder ?: return
         if (!binder.isBinderAlive) return
         val data = Parcel.obtain()
@@ -276,11 +385,61 @@ object PrivilegedBridge {
 
     fun ensureInitialized(context: Context) = ensureStarted(context)
 
-    fun ensureStarted(context: Context) {
-        replaceStockPreferred = PServerClient.isReplaceStockPreferred(context)
+    private fun resolveNativeBinaryFile(appContext: Context): File? {
+        val dir = appContext.applicationInfo?.nativeLibraryDir ?: return null
+        return File(dir, "libbdsa_helper.so")
+    }
+
+    private fun isNativeBinaryAvailable(appContext: Context): Boolean {
+        nativeBinaryExistsOverride?.let { return it() }
+        return resolveNativeBinaryFile(appContext)?.exists() == true
+    }
+
+    private fun shouldKeepJavaWorkerAliveOnBoot(): Boolean {
+        val osThemePending = desiredOsThemeRequest?.let {
+            it.apply && it.resourceNames.isNotEmpty()
+        } == true
+        return (fpsTrackingActive && deviceInteractive) ||
+            osThemePending ||
+            (topScreenBlanked && topScreenShowCoverWindow) ||
+            (bottomScreenBlanked && bottomScreenShowCoverWindow)
+    }
+
+    private fun syncInitialStateToNativeDaemon(appContext: Context) {
+        NativeHelperClient.setDeviceInteractive(deviceInteractive)
+        NativeHelperClient.setStockSuppressionActive(replaceStockPreferred)
+        val syncBacklightSysfs = DeviceProfile.current(appContext).blankViaBacklightSysfs
+        if (panel0BacklightBlanked || syncBacklightSysfs) {
+            NativeHelperClient.setBacklightPower(0, panel0BacklightBlanked)
+        }
+        if (panel1BacklightBlanked || syncBacklightSysfs) {
+            NativeHelperClient.setBacklightPower(1, panel1BacklightBlanked)
+        }
+    }
+
+    fun warmJavaWorkerAsync(context: Context) {
+        val appContext = context.applicationContext
+        cachedAppContext = appContext
         val current = helperBinder
-        if (current != null && current.isBinderAlive && ping()) {
-            _isHelperConnected.value = true
+        if (current != null && current.isBinderAlive) {
+            touchJavaWorkerActivity()
+            return
+        }
+        ensureJavaWorkerStarted(appContext, workerOnly = NativeHelperClient.isConnected())
+    }
+
+    fun ensureStarted(context: Context) {
+        val appContext = context.applicationContext
+        cachedAppContext = appContext
+        replaceStockPreferred = PServerClient.isReplaceStockPreferred(appContext)
+        if (NativeHelperClient.isConnected() && NativeHelperClient.ping()) {
+            updateHelperConnectedState()
+            syncWatchdogStateToHelper()
+            return
+        }
+        val current = helperBinder
+        if (!isNativeBinaryAvailable(appContext) && current != null && current.isBinderAlive && ping()) {
+            updateHelperConnectedState()
             syncWatchdogStateToHelper()
             return
         }
@@ -289,41 +448,90 @@ object PrivilegedBridge {
             return
         }
         if (!isSpawning.compareAndSet(false, true)) return
-        val appContext = context.applicationContext
+        val expectedGeneration = spawnGeneration.get()
         scope.launch {
             try {
+                if (spawnGeneration.get() != expectedGeneration) return@launch
                 PServerClient.ensurePermissionsGranted(appContext)
-                val reconnected = helperBinder
-                if (reconnected != null && reconnected.isBinderAlive && ping()) {
-                    _isHelperConnected.value = true
-                    syncWatchdogStateToHelper()
-                    return@launch
-                }
-                lastSpawnAttemptElapsedMs = android.os.SystemClock.elapsedRealtime()
-                val apkPath = PServerClient.shellQuote(appContext.applicationInfo.sourceDir)
-                val inlineCmd = "CLASSPATH=$apkPath /system/bin/app_process -Xusejit:false -Xms2m -Xmx48m /system/bin " +
-                    "com.stormpanda.betterdualscreenassistant.privileged.PrivilegedHelperMain >/dev/null 2>&1 &"
-                val launchCmd = try {
-                    val storageCtx = if (appContext.isDeviceProtectedStorage) {
-                        appContext
+                if (spawnGeneration.get() != expectedGeneration) return@launch
+                if (isNativeBinaryAvailable(appContext)) {
+                    val profile = DeviceProfile.current(appContext)
+                    val osThemeHint = hasActiveOsThemeRequest()
+                    var nativeReady = if (NativeHelperClient.isConnected()) {
+                        NativeHelperClient.ping()
                     } else {
-                        appContext.createDeviceProtectedStorageContext() ?: appContext
+                        NativeHelperClient.connectAndRegister(
+                            appPackageName = PrivilegedHelperMain.APP_PACKAGE_NAME,
+                            stockPackageName = profile.stockAssistantPackage,
+                            replaceStockPreferred = replaceStockPreferred,
+                            blankViaBacklightSysfs = profile.blankViaBacklightSysfs,
+                            osThemeActiveHint = osThemeHint
+                        )
                     }
-                    val dir = storageCtx.filesDir
-                    if (!dir.exists()) {
-                        dir.mkdirs()
+                    if (!nativeReady) {
+                        lastSpawnAttemptElapsedMs = android.os.SystemClock.elapsedRealtime()
+                        val binaryPath = resolveNativeBinaryFile(appContext)?.absolutePath.orEmpty()
+                        if (binaryPath.isNotEmpty()) {
+                            val appUid = Process.myUid()
+                            val args = "--app-pkg=${PrivilegedHelperMain.APP_PACKAGE_NAME} " +
+                                "--app-uid=$appUid " +
+                                "--stock-pkg=${profile.stockAssistantPackage}"
+                            val launchCmd = try {
+                                val storageCtx = if (appContext.isDeviceProtectedStorage) {
+                                    appContext
+                                } else {
+                                    appContext.createDeviceProtectedStorageContext() ?: appContext
+                                }
+                                val dir = storageCtx.filesDir
+                                if (!dir.exists()) {
+                                    dir.mkdirs()
+                                }
+                                val scriptFile = File(dir, "launch_native_helper.sh")
+                                val quotedBin = PServerClient.shellQuote(binaryPath)
+                                scriptFile.writeText(
+                                    "#!/system/bin/sh\n" +
+                                        "chmod 0755 $quotedBin 2>/dev/null\n" +
+                                        "exec $quotedBin $args >/dev/null 2>&1\n"
+                                )
+                                "sh ${PServerClient.shellQuote(scriptFile.absolutePath)} &"
+                            } catch (_: Throwable) {
+                                "${PServerClient.shellQuote(binaryPath)} $args >/dev/null 2>&1 &"
+                            }
+                            if (spawnGeneration.get() != expectedGeneration) return@launch
+                            PServerClient.exec(launchCmd, wait = false)
+                            for (attempt in 0 until 15) {
+                                Thread.sleep(50L)
+                                if (spawnGeneration.get() != expectedGeneration) return@launch
+                                if (NativeHelperClient.connectAndRegister(
+                                        appPackageName = PrivilegedHelperMain.APP_PACKAGE_NAME,
+                                        stockPackageName = profile.stockAssistantPackage,
+                                        replaceStockPreferred = replaceStockPreferred,
+                                        blankViaBacklightSysfs = profile.blankViaBacklightSysfs,
+                                        osThemeActiveHint = osThemeHint
+                                    )
+                                ) {
+                                    nativeReady = true
+                                    break
+                                }
+                            }
+                        }
                     }
-                    val scriptFile = java.io.File(dir, "launch_helper.sh")
-                    scriptFile.writeText(
-                        "#!/system/bin/sh\n" +
-                            "CLASSPATH=$apkPath exec /system/bin/app_process -Xusejit:false -Xms2m -Xmx48m /system/bin " +
-                            "com.stormpanda.betterdualscreenassistant.privileged.PrivilegedHelperMain >/dev/null 2>&1\n"
-                    )
-                    "sh ${PServerClient.shellQuote(scriptFile.absolutePath)} &"
-                } catch (_: Throwable) {
-                    inlineCmd
+                    if (spawnGeneration.get() != expectedGeneration) return@launch
+                    if (nativeReady) {
+                        NativeHelperClient.onDisconnectedListener = {
+                            updateHelperConnectedState()
+                        }
+                        updateHelperConnectedState()
+                        syncInitialStateToNativeDaemon(appContext)
+                        if (shouldKeepJavaWorkerAliveOnBoot()) {
+                            ensureJavaWorkerStarted(appContext, workerOnly = true)
+                        }
+                        return@launch
+                    }
+                    Log.w(TAG, "Native helper failed to start; falling back to standalone Java helper")
                 }
-                PServerClient.exec(launchCmd, wait = false)
+
+                launchJavaHelperProcessLocked(appContext, workerOnly = false, expectedGeneration = expectedGeneration)
             } catch (t: Throwable) {
                 Log.e(TAG, "Failed to spawn PrivilegedHelperMain", t)
             } finally {
@@ -332,7 +540,90 @@ object PrivilegedBridge {
         }
     }
 
+    private fun ensureJavaWorkerStarted(
+        context: Context,
+        workerOnly: Boolean = NativeHelperClient.isConnected()
+    ) {
+        val current = helperBinder
+        if (current != null && current.isBinderAlive && pingBinder(current)) {
+            updateHelperConnectedState()
+            touchJavaWorkerActivity()
+            return
+        }
+        val nowElapsed = android.os.SystemClock.elapsedRealtime()
+        if (lastWorkerSpawnAttemptElapsedMs > 0L &&
+            nowElapsed - lastWorkerSpawnAttemptElapsedMs in 0L until HELPER_SPAWN_COOLDOWN_MS
+        ) {
+            return
+        }
+        if (!isWorkerSpawning.compareAndSet(false, true)) return
+        val expectedGeneration = spawnGeneration.get()
+        val appContext = context.applicationContext
+        cachedAppContext = appContext
+        scope.launch {
+            try {
+                if (spawnGeneration.get() != expectedGeneration) return@launch
+                PServerClient.ensurePermissionsGranted(appContext)
+                launchJavaHelperProcessLocked(
+                    appContext,
+                    workerOnly = workerOnly,
+                    expectedGeneration = expectedGeneration
+                )
+            } catch (t: Throwable) {
+                Log.e(TAG, "Failed to spawn Java helper worker", t)
+            } finally {
+                isWorkerSpawning.set(false)
+            }
+        }
+    }
+
+    private fun launchJavaHelperProcessLocked(
+        appContext: Context,
+        workerOnly: Boolean,
+        expectedGeneration: Long
+    ) {
+        if (spawnGeneration.get() != expectedGeneration) return
+        val reconnected = helperBinder
+        if (reconnected != null && reconnected.isBinderAlive && pingBinder(reconnected)) {
+            updateHelperConnectedState()
+            syncWatchdogStateToHelper()
+            return
+        }
+        val nowElapsed = android.os.SystemClock.elapsedRealtime()
+        lastSpawnAttemptElapsedMs = nowElapsed
+        lastWorkerSpawnAttemptElapsedMs = nowElapsed
+        val apkPath = PServerClient.shellQuote(appContext.applicationInfo.sourceDir)
+        val workerArg = if (workerOnly) " --worker-only" else ""
+        val inlineCmd = "CLASSPATH=$apkPath /system/bin/app_process -Xusejit:false -Xms2m -Xmx48m /system/bin " +
+            "com.stormpanda.betterdualscreenassistant.privileged.PrivilegedHelperMain$workerArg >/dev/null 2>&1 &"
+        val launchCmd = try {
+            val storageCtx = if (appContext.isDeviceProtectedStorage) {
+                appContext
+            } else {
+                appContext.createDeviceProtectedStorageContext() ?: appContext
+            }
+            val dir = storageCtx.filesDir
+            if (!dir.exists()) {
+                dir.mkdirs()
+            }
+            val scriptFile = File(dir, "launch_helper.sh")
+            scriptFile.writeText(
+                "#!/system/bin/sh\n" +
+                    "CLASSPATH=$apkPath exec /system/bin/app_process -Xusejit:false -Xms2m -Xmx48m /system/bin " +
+                    "com.stormpanda.betterdualscreenassistant.privileged.PrivilegedHelperMain$workerArg >/dev/null 2>&1\n"
+            )
+            "sh ${PServerClient.shellQuote(scriptFile.absolutePath)} &"
+        } catch (_: Throwable) {
+            inlineCmd
+        }
+        if (spawnGeneration.get() != expectedGeneration) return
+        PServerClient.exec(launchCmd, wait = false)
+    }
+
     fun ping(): Boolean {
+        if (NativeHelperClient.isConnected() && NativeHelperClient.ping()) {
+            return true
+        }
         val binder = helperBinder ?: return false
         return pingBinder(binder)
     }
@@ -366,6 +657,7 @@ object PrivilegedBridge {
                 data.writeInt(if (temporary) 1 else 0)
                 binder.transact(PrivilegedHelperMain.TRANSACTION_SET_BRIGHTNESS, data, reply, 0)
                 reply.readException()
+                touchJavaWorkerActivity()
                 return
             } catch (t: Throwable) {
                 Log.w(TAG, "Helper setDisplayBrightness failed, trying fallback", t)
@@ -387,8 +679,8 @@ object PrivilegedBridge {
             return
         } catch (_: Throwable) {
         }
-        // Fallback 2: Re-trigger helper startup and set via settings/cmd if not temporary
-        ensureStarted(context)
+        // Fallback 2: Re-trigger Java worker startup and set via settings/cmd if not temporary
+        ensureJavaWorkerStarted(context)
         if (!temporary && displayId == 0) {
             PServerClient.exec("cmd display set-brightness $clamped", wait = false)
         }
@@ -459,6 +751,7 @@ object PrivilegedBridge {
                 data.writeInterfaceToken(PrivilegedHelperMain.DESCRIPTOR)
                 binder.transact(PrivilegedHelperMain.TRANSACTION_GET_PIN_SCREEN_MODE, data, reply, 0)
                 reply.readException()
+                touchJavaWorkerActivity()
                 return reply.readInt()
             } catch (t: Throwable) {
                 Log.w(TAG, "Helper getPinScreenMode failed", t)
@@ -467,7 +760,7 @@ object PrivilegedBridge {
                 reply.recycle()
             }
         }
-        ensureStarted(context)
+        ensureJavaWorkerStarted(context)
         return -1
     }
 
@@ -481,6 +774,7 @@ object PrivilegedBridge {
                 data.writeInt(mode)
                 binder.transact(PrivilegedHelperMain.TRANSACTION_SET_PIN_SCREEN_MODE, data, reply, 0)
                 reply.readException()
+                touchJavaWorkerActivity()
                 return true
             } catch (t: Throwable) {
                 Log.w(TAG, "Helper setPinScreenMode failed", t)
@@ -489,7 +783,7 @@ object PrivilegedBridge {
                 reply.recycle()
             }
         }
-        ensureStarted(context)
+        ensureJavaWorkerStarted(context)
         return false
     }
 
@@ -503,10 +797,13 @@ object PrivilegedBridge {
         val binder = helperBinder
         if (binder != null && binder.isBinderAlive) {
             if (dispatchTopScreenBlankedToBinder(binder, blank, showCoverWindow)) {
+                touchJavaWorkerActivity()
                 return
             }
         }
-        ensureStarted(context)
+        if (blank || showCoverWindow) {
+            ensureJavaWorkerStarted(context)
+        }
     }
 
     private fun dispatchTopScreenBlankedToBinder(
@@ -542,10 +839,13 @@ object PrivilegedBridge {
         val binder = helperBinder
         if (binder != null && binder.isBinderAlive) {
             if (dispatchBottomScreenBlankedToBinder(binder, blank, showCoverWindow)) {
+                touchJavaWorkerActivity()
                 return
             }
         }
-        ensureStarted(context)
+        if (blank || showCoverWindow) {
+            ensureJavaWorkerStarted(context)
+        }
     }
 
     private fun dispatchBottomScreenBlankedToBinder(
@@ -583,6 +883,9 @@ object PrivilegedBridge {
             panel0BacklightBlanked = blanked
         } else {
             panel1BacklightBlanked = blanked
+        }
+        if (NativeHelperClient.isConnected() && NativeHelperClient.setBacklightPower(panelIndex, blanked)) {
+            return
         }
         val binder = helperBinder
         if (binder != null && binder.isBinderAlive) {
@@ -622,6 +925,9 @@ object PrivilegedBridge {
     }
 
     fun setSystemProperty(key: String, value: String) {
+        if (NativeHelperClient.isConnected() && NativeHelperClient.setSystemProperty(key, value)) {
+            return
+        }
         val binder = helperBinder
         if (binder != null && binder.isBinderAlive) {
             val data = Parcel.obtain()
@@ -653,6 +959,9 @@ object PrivilegedBridge {
             if (!res.isNullOrEmpty()) return res
         } catch (_: Throwable) {
         }
+        if (NativeHelperClient.isConnected()) {
+            NativeHelperClient.getSystemProperty(key, defaultValue)?.let { return it }
+        }
         val binder = helperBinder
         if (binder != null && binder.isBinderAlive) {
             val data = Parcel.obtain()
@@ -675,6 +984,9 @@ object PrivilegedBridge {
 
     fun forceStopPackage(packageName: String) {
         if (!PServerClient.isValidPackageName(packageName)) return
+        if (NativeHelperClient.isConnected() && NativeHelperClient.forceStopPackage(packageName)) {
+            return
+        }
         val binder = helperBinder
         if (binder != null && binder.isBinderAlive) {
             val data = Parcel.obtain()
@@ -703,12 +1015,16 @@ object PrivilegedBridge {
                 data.writeInterfaceToken(PrivilegedHelperMain.DESCRIPTOR)
                 binder.transact(PrivilegedHelperMain.TRANSACTION_LOCK_SCREEN, data, reply, 0)
                 reply.readException()
+                touchJavaWorkerActivity()
                 return
             } catch (_: Throwable) {
             } finally {
                 data.recycle()
                 reply.recycle()
             }
+        }
+        if (NativeHelperClient.isConnected() && NativeHelperClient.lockScreen()) {
+            return
         }
         PServerClient.exec("input keyevent 26", wait = false)
     }
@@ -752,6 +1068,10 @@ object PrivilegedBridge {
                 reply.recycle()
             }
         }
+        if (NativeHelperClient.isConnected()) {
+            val nativeFlips = NativeHelperClient.getSurfaceFlingerFlips()
+            if (nativeFlips != null && nativeFlips >= 0) return nativeFlips
+        }
         // Fallback to parsing `service call SurfaceFlinger 1013` via PServerClient (just like S0.j in stock app)
         val out = PServerClient.exec("service call SurfaceFlinger 1013", wait = true).getOrDefault("")
         val hexMatch = sfParcelHexRegex.find(out)?.groupValues?.getOrNull(1)
@@ -764,6 +1084,9 @@ object PrivilegedBridge {
     fun readSysfsFile(path: String): String {
         if (path.contains("..") || (!path.startsWith("/sys/") && path != "/proc/stat")) {
             return ""
+        }
+        if (NativeHelperClient.isConnected()) {
+            NativeHelperClient.readFile(path)?.let { return it }
         }
         val binder = helperBinder
         if (binder != null && binder.isBinderAlive) {
@@ -805,6 +1128,11 @@ object PrivilegedBridge {
             }
         } catch (_: Throwable) {
         }
+        if (NativeHelperClient.isConnected() &&
+            NativeHelperClient.putSystemSetting("system", key, value.toString())
+        ) {
+            return
+        }
         val binder = helperBinder
         if (binder != null && binder.isBinderAlive) {
             val data = Parcel.obtain()
@@ -833,6 +1161,11 @@ object PrivilegedBridge {
             }
         } catch (_: Throwable) {
         }
+        if (NativeHelperClient.isConnected() &&
+            NativeHelperClient.putSystemSetting("system", key, value.toString())
+        ) {
+            return
+        }
         val binder = helperBinder
         if (binder != null && binder.isBinderAlive) {
             val data = Parcel.obtain()
@@ -860,6 +1193,11 @@ object PrivilegedBridge {
                 return
             }
         } catch (_: Throwable) {
+        }
+        if (NativeHelperClient.isConnected() &&
+            NativeHelperClient.putSystemSetting("system", key, value)
+        ) {
+            return
         }
         val binder = helperBinder
         if (binder != null && binder.isBinderAlive) {
@@ -892,6 +1230,11 @@ object PrivilegedBridge {
             }
         } catch (_: Throwable) {
         }
+        if (NativeHelperClient.isConnected() &&
+            NativeHelperClient.putSystemSetting("global", key, value.toString())
+        ) {
+            return
+        }
         val binder = helperBinder
         if (binder != null && binder.isBinderAlive) {
             val data = Parcel.obtain()
@@ -919,6 +1262,11 @@ object PrivilegedBridge {
                 return
             }
         } catch (_: Throwable) {
+        }
+        if (NativeHelperClient.isConnected() &&
+            NativeHelperClient.putSystemSetting("secure", key, value.toString())
+        ) {
+            return
         }
         val binder = helperBinder
         if (binder != null && binder.isBinderAlive) {
@@ -950,6 +1298,7 @@ object PrivilegedBridge {
                 data.writeInterfaceToken(PrivilegedHelperMain.DESCRIPTOR)
                 binder.transact(PrivilegedHelperMain.TRANSACTION_SWAP_DISPLAY_TASKS, data, reply, 0)
                 reply.readException()
+                touchJavaWorkerActivity()
                 return reply.readInt() != 0
             } catch (t: Throwable) {
                 Log.w(TAG, "Helper swapDisplayTasks failed, trying fallback", t)
@@ -958,7 +1307,7 @@ object PrivilegedBridge {
                 reply.recycle()
             }
         }
-        ensureStarted(context)
+        ensureJavaWorkerStarted(context)
         val bottomId = DeviceProfile.current(context).bottomDisplayId
         val script = """
             top_task=$(dumpsys activity activities | awk '/Display #0/{d=0} /Display #$bottomId/{d=$bottomId} /Task\{.*type=standard/{if (match($0, /#[0-9]+/)) {id=substr($0, RSTART+1, RLENGTH-1); if (d==0 && t0=="") t0=id; if (d==$bottomId && tb=="") tb=id}} END{print t0 ":" tb}')
@@ -998,6 +1347,7 @@ object PrivilegedBridge {
                     0
                 )
                 reply.readException()
+                touchJavaWorkerActivity()
                 val cleared = reply.readInt()
                 if (cleared >= 0) return cleared
             } catch (t: Throwable) {
@@ -1007,7 +1357,7 @@ object PrivilegedBridge {
                 reply.recycle()
             }
         }
-        ensureStarted(context)
+        ensureJavaWorkerStarted(context)
         val excludedPackages = LinkedHashSet<String>().apply {
             add(PrivilegedHelperMain.APP_PACKAGE_NAME)
             addAll(DeviceProfile.allStockAssistantPackages)
@@ -1250,6 +1600,7 @@ object PrivilegedBridge {
             savedThemeJson = savedThemeJson
         )
         desiredOsThemeRequest = req
+        syncWatchdogStateToHelper()
         val appContext = context.applicationContext
         scope.launch {
             val binder = helperBinder
@@ -1258,10 +1609,11 @@ object PrivilegedBridge {
                     if (desiredOsThemeRequest === req) {
                         lastDeliveredOsThemeRequest = req
                     }
+                    touchJavaWorkerActivity()
                     return@launch
                 }
             }
-            ensureStarted(appContext)
+            ensureJavaWorkerStarted(appContext)
         }
     }
 
@@ -1276,6 +1628,7 @@ object PrivilegedBridge {
             savedThemeJson = restoreThemeJson
         )
         desiredOsThemeRequest = req
+        syncWatchdogStateToHelper()
         val appContext = context?.applicationContext
         scope.launch {
             val binder = helperBinder
@@ -1284,11 +1637,13 @@ object PrivilegedBridge {
                     if (desiredOsThemeRequest === req) {
                         desiredOsThemeRequest = null
                         lastDeliveredOsThemeRequest = null
+                        syncWatchdogStateToHelper()
                     }
+                    touchJavaWorkerActivity()
                     return@launch
                 }
             }
-            appContext?.let { ensureStarted(it) }
+            appContext?.let { ensureJavaWorkerStarted(it) }
         }
     }
 
@@ -1302,7 +1657,7 @@ object PrivilegedBridge {
             if (!req.apply || req.resourceNames.isEmpty()) return@launch
             val binder = helperBinder
             if (binder == null || !binder.isBinderAlive) {
-                ensureStarted(appContext)
+                ensureJavaWorkerStarted(appContext)
                 return@launch
             }
             if (lastDeliveredOsThemeRequest !== req) {
@@ -1310,15 +1665,17 @@ object PrivilegedBridge {
                     if (desiredOsThemeRequest === req) {
                         lastDeliveredOsThemeRequest = req
                     }
+                    touchJavaWorkerActivity()
                     onReasserted?.invoke()
                 } else {
-                    ensureStarted(appContext)
+                    ensureJavaWorkerStarted(appContext)
                 }
                 return@launch
             }
             when (queryAndReassertOsThemeOnBinder(binder)) {
-                null -> ensureStarted(appContext)
+                null -> ensureJavaWorkerStarted(appContext)
                 PrivilegedHelperMain.OS_THEME_REASSERT_REASSERTED -> {
+                    touchJavaWorkerActivity()
                     onReasserted?.invoke()
                 }
                 PrivilegedHelperMain.OS_THEME_REASSERT_INACTIVE -> {
@@ -1326,6 +1683,7 @@ object PrivilegedBridge {
                         if (desiredOsThemeRequest === req) {
                             lastDeliveredOsThemeRequest = req
                         }
+                        touchJavaWorkerActivity()
                         onReasserted?.invoke()
                     }
                 }
@@ -1406,6 +1764,11 @@ object PrivilegedBridge {
             PServerClient.setStockProcessFrozenForBroadcastFallback(true, context)
         }
         if (!replaceStockPreferred) return
+        if (NativeHelperClient.isConnected() &&
+            NativeHelperClient.setStockFrozenForBroadcast(freeze)
+        ) {
+            return
+        }
         val binder = helperBinder
         if (binder != null && binder.isBinderAlive) {
             val data = Parcel.obtain()
@@ -1437,6 +1800,9 @@ object PrivilegedBridge {
      * Returns `null` if the privileged helper is not connected or fails to respond.
      */
     fun isStockAssistantActive(): Boolean? {
+        if (NativeHelperClient.isConnected()) {
+            NativeHelperClient.isStockAssistantActive()?.let { return it }
+        }
         val binder = helperBinder ?: return null
         if (!binder.isBinderAlive) return null
         val data = Parcel.obtain()
@@ -1465,6 +1831,9 @@ object PrivilegedBridge {
      * Returns `null` if the privileged helper is not connected or fails to respond.
      */
     fun suppressStockAssistant(): Boolean? {
+        if (NativeHelperClient.isConnected()) {
+            NativeHelperClient.suppressStockAssistant()?.let { return it }
+        }
         val binder = helperBinder ?: return null
         if (!binder.isBinderAlive) return null
         val data = Parcel.obtain()
@@ -1528,7 +1897,7 @@ object PrivilegedBridge {
     ): Pair<Boolean, ScreenRecordHelperStatus> {
         var binder = helperBinder
         if (binder == null || !binder.isBinderAlive) {
-            ensureStarted(context)
+            ensureJavaWorkerStarted(context)
             var waitedMs = 0L
             while ((binder == null || !binder.isBinderAlive) && waitedMs < 1200L) {
                 try {
@@ -1560,6 +1929,8 @@ object PrivilegedBridge {
                 reply.readException()
                 val started = reply.readInt() != 0
                 val status = readScreenRecordHelperStatusFromParcel(reply)
+                screenRecordingActiveHint = status.isRecording
+                touchJavaWorkerActivity()
                 return started to status
             } catch (t: Throwable) {
                 Log.e(TAG, "Helper startScreenRecording failed", t)
@@ -1568,7 +1939,7 @@ object PrivilegedBridge {
                 reply.recycle()
             }
         }
-        ensureStarted(context)
+        ensureJavaWorkerStarted(context)
         return false to ScreenRecordHelperStatus()
     }
 
@@ -1593,7 +1964,10 @@ object PrivilegedBridge {
                     0
                 )
                 reply.readException()
-                return readScreenRecordHelperStatusFromParcel(reply)
+                val status = readScreenRecordHelperStatusFromParcel(reply)
+                screenRecordingActiveHint = status.isRecording
+                touchJavaWorkerActivity()
+                return status
             } catch (t: Throwable) {
                 Log.e(TAG, "Helper stopScreenRecording($reason) failed", t)
             } finally {
@@ -1601,7 +1975,7 @@ object PrivilegedBridge {
                 reply.recycle()
             }
         }
-        context?.let { ensureStarted(it) }
+        context?.let { ensureJavaWorkerStarted(it) }
         return ScreenRecordHelperStatus()
     }
 
@@ -1623,7 +1997,9 @@ object PrivilegedBridge {
                 0
             )
             reply.readException()
-            readScreenRecordHelperStatusFromParcel(reply)
+            readScreenRecordHelperStatusFromParcel(reply).also { status ->
+                screenRecordingActiveHint = status.isRecording
+            }
         } catch (t: Throwable) {
             Log.w(TAG, "Helper getScreenRecordingState failed", t)
             ScreenRecordHelperStatus()
@@ -1768,6 +2144,7 @@ object PrivilegedBridge {
                     0
                 )
                 reply.readException()
+                touchJavaWorkerActivity()
                 return reply.readInt() != 0
             } catch (t: Throwable) {
                 Log.w(TAG, "Helper disconnectScreenCast failed, trying fallback", t)
@@ -1787,7 +2164,7 @@ object PrivilegedBridge {
         } catch (_: Throwable) {
             false
         }
-        ensureStarted(context)
+        ensureJavaWorkerStarted(context)
         return fallbackOk
     }
 
@@ -1926,10 +2303,22 @@ object PrivilegedBridge {
     }
 
     internal fun resetForTesting() {
+        spawnGeneration.incrementAndGet()
+        scope.coroutineContext.cancelChildren()
+        workerIdleShutdownJob?.cancel()
+        workerIdleShutdownJob = null
+        NativeHelperClient.resetForTesting()
         helperBinder = null
+        cachedAppContext = null
+        nativeBinaryExistsOverride = null
+        workerIdleTimeoutMs = DEFAULT_WORKER_IDLE_TIMEOUT_MS
+        screenRecordingActiveHint = false
+        replaceStockPreferred = true
         _isHelperConnected.value = false
         lastSpawnAttemptElapsedMs = 0L
+        lastWorkerSpawnAttemptElapsedMs = 0L
         isSpawning.set(false)
+        isWorkerSpawning.set(false)
         topScreenBlanked = false
         topScreenShowCoverWindow = false
         bottomScreenBlanked = false

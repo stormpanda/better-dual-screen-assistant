@@ -2270,6 +2270,25 @@ class PrivilegedBinderProviderAndHelperTest {
         assertEquals(null, sysCtxField.get(helperBinder))
     }
 
+    @Test
+    fun `HelperBinder in workerOnlyMode skips stock monitor and respawner on client death`() {
+        val helperBinder = createAuthorizedHelperBinder(workerOnlyMode = true)
+        var respawnCount = 0
+        var restoreStockCalled = false
+        var exitCalled = false
+        helperBinder.respawnServiceOverride = { respawnCount++ }
+        helperBinder.restoreStockOverride = { restoreStockCalled = true }
+        helperBinder.exitProcessOverride = { exitCalled = true }
+
+        val deathRecipient = registerMockClientAndCaptureDeathRecipient(helperBinder, replaceStock = true)
+        deathRecipient.binderDied()
+        ShadowLooper.idleMainLooper(10_000L, TimeUnit.MILLISECONDS)
+
+        assertEquals(0, respawnCount)
+        assertFalse(restoreStockCalled)
+        assertTrue(exitCalled)
+    }
+
     private fun registerMockClientAndCaptureDeathRecipient(
         helperBinder: PrivilegedHelperMain.HelperBinder,
         replaceStock: Boolean
@@ -2298,8 +2317,14 @@ class PrivilegedBinderProviderAndHelperTest {
         return requireNotNull(capturedRecipient)
     }
 
-    private fun createAuthorizedHelperBinder(): PrivilegedHelperMain.HelperBinder {
-        val binder = PrivilegedHelperMain.HelperBinder(null, Handler(Looper.getMainLooper()))
+    private fun createAuthorizedHelperBinder(
+        workerOnlyMode: Boolean = false
+    ): PrivilegedHelperMain.HelperBinder {
+        val binder = PrivilegedHelperMain.HelperBinder(
+            null,
+            Handler(Looper.getMainLooper()),
+            workerOnlyMode = workerOnlyMode
+        )
         val uidField = PrivilegedHelperMain.HelperBinder::class.java.getDeclaredField("cachedAppUid").apply {
             isAccessible = true
         }

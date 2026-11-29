@@ -305,6 +305,7 @@ class ScreenOverlayManager(
             }
             if (isAssistantShowing) return@post
             cleanupExitingAssistant(trimWhenIdle = false)
+            PrivilegedBridge.warmJavaWorkerAsync(context)
 
             repository.refreshAll()
             if (repository.dualScreenDisplayMode.value == 0 && repository.touchLockEnabled.value) {

@@ -221,9 +221,10 @@ object PrivilegedHelperMain {
                 Looper.prepareMainLooper()
             }
             val mainHandler = Handler(Looper.getMainLooper())
+            val workerOnly = args.any { it == "--worker-only" }
             // Defer ActivityThread.systemMain() until an operation actually needs a Context
             // so startup avoids loading framework UI/resource state unless required.
-            val binder = HelperBinder(null, mainHandler)
+            val binder = HelperBinder(null, mainHandler, workerOnlyMode = workerOnly)
             val bundle = Bundle().apply {
                 putBinder(EXTRA_BINDER, binder)
             }
@@ -311,7 +312,8 @@ object PrivilegedHelperMain {
 
     class HelperBinder(
         initialSystemContext: Context?,
-        private val mainHandler: Handler
+        private val mainHandler: Handler,
+        private val workerOnlyMode: Boolean = false
     ) : Binder() {
         private val systemContextLock = Any()
 
@@ -865,6 +867,29 @@ object PrivilegedHelperMain {
             }
             mainHandler.removeCallbacks(stockSuppressionMonitorRunnable)
             lastVerifiedWindowlessStockPid = -1
+            if (workerOnlyMode) {
+                stopScreenRecordIfActiveInternal("worker_client_died")
+                unregisterFpsListenerInternal()
+                if (topBootProgressBlankView != null) {
+                    setTopScreenBlankedInternal(blank = false, showCoverWindow = false)
+                    val topCur = getDisplayBrightnessInternal(0).getOrElse(0) { 0.4f }
+                    if (topCur < 0.005f) {
+                        val restoreTop = if (savedTopBrightness > 0.01f) savedTopBrightness else 0.4f
+                        setDisplayBrightnessInternal(0, restoreTop, false)
+                    }
+                }
+                if (bottomBootProgressBlankView != null) {
+                    setBottomScreenBlankedInternal(blank = false, showCoverWindow = false)
+                    val bottomId = resolveBottomDisplayIdInternal()
+                    val bottomCur = getDisplayBrightnessInternal(bottomId).getOrElse(0) { 0.4f }
+                    if (bottomCur < 0.005f) {
+                        val restoreBottom = if (savedBottomBrightness > 0.01f) savedBottomBrightness else 0.4f
+                        setDisplayBrightnessInternal(bottomId, restoreBottom, false)
+                    }
+                }
+                exitHelperProcess()
+                return@Runnable
+            }
             mainHandler.removeCallbacks(watchdogCheckRunnable)
             val pollIntervalMs = if (isDeviceInteractiveInternal()) {
                 WATCHDOG_POLL_INTERVAL_MS
@@ -1216,7 +1241,7 @@ object PrivilegedHelperMain {
                                 temporarilyUnfrozenStockPid = -1
                                 lastVerifiedWindowlessStockPid = -1
                             }
-                        } else if (!isShuttingDown) {
+                        } else if (!workerOnlyMode && !isShuttingDown) {
                             val activeClient = clientBinder
                             if (activeClient != null && activeClient.isBinderAlive && deviceInteractiveHint) {
                                 mainHandler.removeCallbacks(stockSuppressionMonitorRunnable)
@@ -1230,9 +1255,11 @@ object PrivilegedHelperMain {
                         true
                     }
                     TRANSACTION_SHUTDOWN -> {
-                        setStockProcessFrozenForBroadcastInternal(true)
-                        synchronized(stockFreezeLock) {
-                            releaseBroadcastWakeLockLocked()
+                        if (!workerOnlyMode) {
+                            setStockProcessFrozenForBroadcastInternal(true)
+                            synchronized(stockFreezeLock) {
+                                releaseBroadcastWakeLockLocked()
+                            }
                         }
                         isShuttingDown = true
                         fpsTrackingActive = false
@@ -1571,7 +1598,7 @@ object PrivilegedHelperMain {
                     } else {
                         unregisterFpsListenerInternal()
                     }
-                    if (replaceStockPreferred && deviceInteractiveHint) {
+                    if (!workerOnlyMode && replaceStockPreferred && deviceInteractiveHint) {
                         mainHandler.postDelayed(
                             stockSuppressionMonitorRunnable,
                             STOCK_MONITOR_INTERVAL_MS
@@ -1611,7 +1638,7 @@ object PrivilegedHelperMain {
                 }
                 val activeClient = clientBinder
                 if (activeClient != null && activeClient.isBinderAlive) {
-                    if (replaceStockPreferred) {
+                    if (!workerOnlyMode && replaceStockPreferred) {
                         mainHandler.removeCallbacks(stockSuppressionMonitorRunnable)
                         mainHandler.postDelayed(
                             stockSuppressionMonitorRunnable,
@@ -1622,7 +1649,7 @@ object PrivilegedHelperMain {
                         mainHandler.removeCallbacks(fpsTrackerMaintenanceRunnable)
                         mainHandler.post(fpsTrackerMaintenanceRunnable)
                     }
-                } else if (replaceStockPreferred && deathElapsedRealtime > 0L) {
+                } else if (!workerOnlyMode && replaceStockPreferred && deathElapsedRealtime > 0L) {
                     unregisteredRespawnAttempts = 0
                     lastRespawnAttemptElapsedMs = 0L
                     mainHandler.removeCallbacks(watchdogCheckRunnable)
