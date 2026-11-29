@@ -44,6 +44,7 @@ val localProperties = Properties().also { props ->
 android {
     namespace = "com.stormpanda.betterdualscreenassistant"
     compileSdk = 35
+    ndkVersion = "28.2.13676358"
 
     defaultConfig {
         applicationId = "com.stormpanda.betterdualscreenassistant"
@@ -51,6 +52,10 @@ android {
         targetSdk = 35
         versionCode = 5
         versionName = "1.4.0-SNAPSHOT"
+
+        ndk {
+            abiFilters += listOf("arm64-v8a")
+        }
     }
 
     signingConfigs {
@@ -114,6 +119,17 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+    }
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
+    }
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
     }
     testOptions {
         unitTests {
