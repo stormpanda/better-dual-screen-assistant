@@ -25,12 +25,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Checklist
-import androidx.compose.material.icons.rounded.Colorize
-import androidx.compose.material.icons.rounded.GridView
-import androidx.compose.material.icons.rounded.Palette
-import androidx.compose.material.icons.rounded.Tune
+import com.stormpanda.betterdualscreenassistant.ui.icons.BdsaIcons
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -640,9 +635,9 @@ class GamepadScaffoldTouchNavigationTest {
     }
 
     private enum class TestCategory(val title: String, val icon: ImageVector) {
-        GENERAL("General", Icons.Rounded.Tune),
-        QUICK_TOGGLES("Quick Toggles", Icons.Rounded.GridView),
-        APPEARANCE("Appearance", Icons.Rounded.Palette)
+        GENERAL("General", BdsaIcons.Tune),
+        QUICK_TOGGLES("Quick Toggles", BdsaIcons.GridView),
+        APPEARANCE("Appearance", BdsaIcons.Palette)
     }
 
     private enum class TestSubPage(val parent: TestCategory) {
@@ -741,7 +736,7 @@ class GamepadScaffoldTouchNavigationTest {
                                                                 )
                                                                 GamepadActionCard(
                                                                     title = "Enable / Disable Toggles",
-                                                                    icon = Icons.Rounded.Checklist,
+                                                                    icon = BdsaIcons.Checklist,
                                                                     onClick = {
                                                                         subPageStack = listOf(TestSubPage.ENABLE_DISABLE)
                                                                     },
@@ -755,7 +750,7 @@ class GamepadScaffoldTouchNavigationTest {
                                                             TestCategory.APPEARANCE -> {
                                                                 GamepadActionCard(
                                                                     title = "Custom Color",
-                                                                    icon = Icons.Rounded.Colorize,
+                                                                    icon = BdsaIcons.Colorize,
                                                                     onClick = {
                                                                         subPageStack = listOf(TestSubPage.CUSTOM_ACCENT)
                                                                     },

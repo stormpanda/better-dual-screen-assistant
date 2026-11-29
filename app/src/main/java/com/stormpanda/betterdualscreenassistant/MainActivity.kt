@@ -60,41 +60,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material.icons.automirrored.rounded.Undo
-import androidx.compose.material.icons.rounded.Checklist
-import androidx.compose.material.icons.rounded.ColorLens
-import androidx.compose.material.icons.rounded.Colorize
-import androidx.compose.material.icons.rounded.DeveloperBoard
-import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.Extension
-import androidx.compose.material.icons.rounded.FormatColorFill
-import androidx.compose.material.icons.rounded.Gavel
-import androidx.compose.material.icons.rounded.GridView
-import androidx.compose.material.icons.rounded.HealthAndSafety
-import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.Language
-import androidx.compose.material.icons.rounded.Layers
-import androidx.compose.material.icons.rounded.NotificationsActive
-import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.RestartAlt
-import androidx.compose.material.icons.rounded.Save
-import androidx.compose.material.icons.rounded.Screenshot
-import androidx.compose.material.icons.rounded.Security
-import androidx.compose.material.icons.rounded.SettingsSuggest
-import androidx.compose.material.icons.rounded.Speed
-import androidx.compose.material.icons.rounded.Sync
-import androidx.compose.material.icons.rounded.SystemUpdate
-import androidx.compose.material.icons.rounded.Tab
-import androidx.compose.material.icons.rounded.TextFields
-import androidx.compose.material.icons.rounded.Thermostat
-import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material.icons.rounded.Update
-import androidx.compose.material.icons.rounded.ViewCarousel
-import androidx.compose.material.icons.rounded.WarningAmber
-import androidx.compose.material.icons.rounded.WorkspacePremium
+import com.stormpanda.betterdualscreenassistant.ui.icons.BdsaIcons
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -536,12 +505,12 @@ private enum class LauncherCategory(
     @param:StringRes val titleRes: Int,
     val icon: ImageVector
 ) {
-    GENERAL(R.string.settings_cat_general, Icons.Rounded.Tune),
-    QUICK_TOGGLES(R.string.settings_cat_quick_toggles, Icons.Rounded.GridView),
-    APPEARANCE(R.string.settings_cat_appearance, Icons.Rounded.Palette),
-    PLUGINS(R.string.settings_cat_plugins, Icons.Rounded.Extension),
-    UPDATES(R.string.settings_cat_updates, Icons.Rounded.SystemUpdate),
-    DIAGNOSTICS(R.string.settings_cat_diagnostics, Icons.Rounded.HealthAndSafety)
+    GENERAL(R.string.settings_cat_general, BdsaIcons.Tune),
+    QUICK_TOGGLES(R.string.settings_cat_quick_toggles, BdsaIcons.GridView),
+    APPEARANCE(R.string.settings_cat_appearance, BdsaIcons.Palette),
+    PLUGINS(R.string.settings_cat_plugins, BdsaIcons.Extension),
+    UPDATES(R.string.settings_cat_updates, BdsaIcons.SystemUpdate),
+    DIAGNOSTICS(R.string.settings_cat_diagnostics, BdsaIcons.HealthAndSafety)
 }
 
 private enum class LauncherSubPage(
@@ -1190,7 +1159,7 @@ private fun GeneralSettingsTabContent(
         GamepadActionCard(
             title = stringResource(R.string.settings_update_available_banner, latestReleaseInfo.tagName),
             description = stringResource(R.string.settings_update_available_banner_desc),
-            icon = Icons.Rounded.SystemUpdate,
+            icon = BdsaIcons.SystemUpdate,
             onClick = {
                 launchUrlOnPrimaryDisplay(context, latestReleaseInfo.htmlUrl)
             },
@@ -1206,7 +1175,7 @@ private fun GeneralSettingsTabContent(
             stringResource(profile.replaceStockDescInactiveRes)
         },
         checked = stockDisabled,
-        icon = Icons.Rounded.Layers,
+        icon = BdsaIcons.Layers,
         onCheckedChange = onToggleReplaceStock,
         modifier = Modifier.firstDeckItem(isFirst = !updateAvailable || latestReleaseInfo == null)
     )
@@ -1221,7 +1190,7 @@ private fun GeneralSettingsTabContent(
             title = stringResource(R.string.settings_language),
             description = stringResource(R.string.settings_language_desc),
             selectedText = selectedLanguage.displayLabel(context),
-            icon = Icons.Rounded.Language,
+            icon = BdsaIcons.Language,
             itemKey = "settings_language",
             onPrevious = {
                 val prev = languages.cycle(selectedLanguage, BumperDirection.PREV)
@@ -1240,7 +1209,7 @@ private fun GeneralSettingsTabContent(
         title = stringResource(R.string.settings_accurate_game_fps_title),
         description = stringResource(R.string.settings_accurate_game_fps_desc),
         checked = accurateGameFps,
-        icon = Icons.Rounded.Speed,
+        icon = BdsaIcons.Speed,
         onCheckedChange = onToggleAccurateGameFps
     )
 
@@ -1254,7 +1223,7 @@ private fun GeneralSettingsTabContent(
                 R.string.settings_cpu_max_speed_hardware_max
             }
         ),
-        icon = Icons.Rounded.DeveloperBoard,
+        icon = BdsaIcons.DeveloperBoard,
         onPrevious = { onSetCpuFreqScalingMode(!cpuFreqScalingMode) },
         onNext = { onSetCpuFreqScalingMode(!cpuFreqScalingMode) }
     )
@@ -1269,7 +1238,7 @@ private fun GeneralSettingsTabContent(
                 R.string.settings_temp_unit_celsius
             }
         ),
-        icon = Icons.Rounded.Thermostat,
+        icon = BdsaIcons.Thermostat,
         onPrevious = { onSetTempFahrenheit(!tempFahrenheit) },
         onNext = { onSetTempFahrenheit(!tempFahrenheit) }
     )
@@ -1287,7 +1256,7 @@ private fun GeneralSettingsTabContent(
         title = stringResource(R.string.settings_screenshot_display_title),
         description = stringResource(R.string.settings_screenshot_display_desc),
         selectedText = screenshotTargetModes[currentScreenshotIndex].second,
-        icon = Icons.Rounded.Screenshot,
+        icon = BdsaIcons.Screenshot,
         onPrevious = {
             val prevIdx = (currentScreenshotIndex - 1 + screenshotTargetModes.size) % screenshotTargetModes.size
             onSetScreenshotTargetMode(screenshotTargetModes[prevIdx].first)
@@ -1310,7 +1279,7 @@ private fun GeneralSettingsTabContent(
         title = stringResource(R.string.settings_show_tasks_button_title),
         description = stringResource(R.string.settings_show_tasks_button_desc),
         checked = showTasksButton,
-        icon = Icons.Rounded.ViewCarousel,
+        icon = BdsaIcons.ViewCarousel,
         onCheckedChange = onToggleShowTasksButton
     )
 
@@ -1324,7 +1293,7 @@ private fun GeneralSettingsTabContent(
             }
         ),
         checked = rememberLastTab,
-        icon = Icons.Rounded.Tab,
+        icon = BdsaIcons.Tab,
         onCheckedChange = onToggleRememberLastTab
     )
 
@@ -1338,7 +1307,7 @@ private fun GeneralSettingsTabContent(
             }
         ),
         checked = rememberLastQuickTogglePage,
-        icon = Icons.Rounded.GridView,
+        icon = BdsaIcons.GridView,
         onCheckedChange = onToggleRememberLastQuickTogglePage
     )
 
@@ -1346,7 +1315,7 @@ private fun GeneralSettingsTabContent(
         title = stringResource(R.string.settings_show_swap_screens_title),
         description = stringResource(R.string.settings_show_swap_screens_desc),
         checked = showSwapScreensButton,
-        icon = Icons.Rounded.Sync,
+        icon = BdsaIcons.Sync,
         onCheckedChange = onToggleShowSwapScreensButton
     )
 
@@ -1355,7 +1324,7 @@ private fun GeneralSettingsTabContent(
             title = stringResource(R.string.settings_show_led_slider_title),
             description = stringResource(R.string.settings_show_led_slider_desc),
             checked = showLedBrightnessSlider,
-            icon = Icons.Rounded.Tune,
+            icon = BdsaIcons.Tune,
             onCheckedChange = onToggleShowLedBrightnessSlider
         )
     }
@@ -1364,7 +1333,7 @@ private fun GeneralSettingsTabContent(
         title = stringResource(R.string.settings_confirm_close_bottom_title),
         description = stringResource(R.string.settings_confirm_close_bottom_desc),
         checked = showCloseBottomScreenTip,
-        icon = Icons.Rounded.NotificationsActive,
+        icon = BdsaIcons.NotificationsActive,
         onCheckedChange = onToggleCloseBottomScreenTip
     )
 
@@ -1378,14 +1347,14 @@ private fun GeneralSettingsTabContent(
             }
         ),
         checked = promotedToManager,
-        icon = Icons.Rounded.WorkspacePremium,
+        icon = BdsaIcons.WorkspacePremium,
         onCheckedChange = onTogglePromotedToManager
     )
 
     GamepadActionCard(
         title = stringResource(R.string.settings_licenses_title),
         description = stringResource(R.string.settings_licenses_desc),
-        icon = Icons.Rounded.Gavel,
+        icon = BdsaIcons.Gavel,
         actionText = stringResource(R.string.settings_action_view),
         itemKey = "licenses_and_notices",
         onClick = onOpenLicenses
@@ -1575,7 +1544,7 @@ private fun QuickTogglesSettingsTabContent(
             R.string.settings_qs_enable_disable_desc,
             QuickSettingCategory.STOCK_AYN.titleFor(context, profile)
         ),
-        icon = Icons.Rounded.Checklist,
+        icon = BdsaIcons.Checklist,
         trailingContent = {
             GamepadPill(
                 text = pluralStringResource(
@@ -1603,7 +1572,7 @@ private fun QuickTogglesSettingsTabContent(
         confirmDescription = stringResource(R.string.settings_qs_reset_confirm_desc),
         actionText = stringResource(R.string.settings_action_reset),
         confirmActionText = stringResource(R.string.settings_action_confirm_reset),
-        icon = Icons.Rounded.RestartAlt,
+        icon = BdsaIcons.RestartAlt,
         enabled = isModified,
         isDestructive = true,
         onConfirm = onResetDefaults
@@ -1858,7 +1827,7 @@ private fun QuickTogglesVisualReorderCard(
             GamepadCardRow(
                 title = stringResource(R.string.settings_qs_layout_title),
                 description = subtitle,
-                icon = Icons.Rounded.GridView,
+                icon = BdsaIcons.GridView,
                 isFocused = isEffectivelyFocused || isGridActive,
                 alwaysShowFullDescription = true,
                 trailingContent = {
@@ -2293,7 +2262,7 @@ private fun EnableDisableTogglesSubPageContent(
     GamepadInfoBox(
         text = stringResource(R.string.settings_qs_third_party_warning_title),
         description = stringResource(R.string.settings_qs_third_party_warning_desc),
-        icon = Icons.Rounded.WarningAmber,
+        icon = BdsaIcons.WarningAmber,
         iconTint = appColors.error
     )
 
@@ -2301,7 +2270,7 @@ private fun EnableDisableTogglesSubPageContent(
         GamepadInfoBox(
             text = stringResource(R.string.settings_qs_third_party_empty_title),
             description = stringResource(R.string.settings_qs_third_party_empty_desc),
-            icon = Icons.Rounded.Extension
+            icon = BdsaIcons.Extension
         )
     } else {
         availablePluginTiles.forEach { (plugin, tile) ->
@@ -2326,7 +2295,7 @@ private fun EnableDisableTogglesSubPageContent(
                 } else {
                     description
                 },
-                icon = Icons.Rounded.Extension,
+                icon = BdsaIcons.Extension,
                 checked = isTileEnabled,
                 enabled = canToggle,
                 itemKey = "toggle_visibility_${tile.tileKey}",
@@ -2351,7 +2320,7 @@ private fun PluginsSettingsTabContent(
     GamepadInfoBox(
         text = stringResource(R.string.settings_plugins_info_title),
         description = stringResource(R.string.settings_plugins_info_desc),
-        icon = Icons.Rounded.WarningAmber,
+        icon = BdsaIcons.WarningAmber,
         iconTint = appColors.error
     )
 
@@ -2369,7 +2338,7 @@ private fun PluginsSettingsTabContent(
         GamepadInfoBox(
             text = stringResource(R.string.settings_plugins_empty_title),
             description = stringResource(R.string.settings_plugins_empty_desc),
-            icon = Icons.Rounded.Extension
+            icon = BdsaIcons.Extension
         )
         return
     }
@@ -2408,7 +2377,7 @@ private fun PluginsSettingsTabContent(
             GamepadInfoBox(
                 text = "${plugin.appName} — ${stringResource(R.string.settings_plugins_incompatible_title, plugin.apiVersion)}",
                 description = "${stringResource(R.string.settings_plugins_incompatible_desc, plugin.apiVersion, BdsaPluginContract.API_VERSION)}\n$fullDesc",
-                icon = Icons.Rounded.WarningAmber,
+                icon = BdsaIcons.WarningAmber,
                 iconTint = appColors.error
             )
         } else {
@@ -2416,7 +2385,7 @@ private fun PluginsSettingsTabContent(
                 title = plugin.appName,
                 description = fullDesc,
                 checked = plugin.isPluginEnabled,
-                icon = Icons.Rounded.Extension,
+                icon = BdsaIcons.Extension,
                 itemKey = "plugin_toggle_${plugin.packageName}",
                 onCheckedChange = { nextEnabled ->
                     onTogglePluginEnabled(plugin.packageName, nextEnabled)
@@ -2429,7 +2398,7 @@ private fun PluginsSettingsTabContent(
             GamepadActionCard(
                 title = stringResource(R.string.settings_plugins_configure_title, plugin.appName),
                 description = stringResource(R.string.settings_plugins_configure_desc),
-                icon = Icons.Rounded.Tune,
+                icon = BdsaIcons.Tune,
                 actionText = stringResource(R.string.settings_plugins_action_configure),
                 itemKey = "plugin_configure_${plugin.packageName}",
                 onClick = {
@@ -2578,7 +2547,7 @@ private fun AppearanceSettingsTabContent(
             }
         ),
         selectedText = stringResource(activeSource.displayNameRes),
-        icon = Icons.Rounded.Palette,
+        icon = BdsaIcons.Palette,
         onPrevious = {
             applyThemeSource(availableSources.cycle(activeSource, BumperDirection.PREV))
         },
@@ -2594,7 +2563,7 @@ private fun AppearanceSettingsTabContent(
                 title = stringResource(R.string.settings_stock_theme_title),
                 description = stringResource(R.string.settings_stock_theme_desc, stockVendorName),
                 selectedText = stringResource(effectiveSelectedTheme.displayNameRes),
-                icon = Icons.Rounded.ColorLens,
+                icon = BdsaIcons.ColorLens,
                 onPrevious = {
                     onSelectTheme(StockThemeOptions.cycle(effectiveSelectedTheme, BumperDirection.PREV))
                 },
@@ -2611,7 +2580,7 @@ private fun AppearanceSettingsTabContent(
                     R.string.settings_megingiard_sync_desc,
                     stringResource(syncedMegingiardOption.displayNameRes)
                 ),
-                icon = Icons.Rounded.Sync,
+                icon = BdsaIcons.Sync,
                 trailingContent = {
                     GamepadPill(
                         text = stringResource(R.string.settings_megingiard_sync_pill),
@@ -2633,7 +2602,7 @@ private fun AppearanceSettingsTabContent(
                     }
                 ),
                 selectedText = stringResource(effectiveSelectedTheme.displayNameRes),
-                icon = Icons.Rounded.ColorLens,
+                icon = BdsaIcons.ColorLens,
                 onPrevious = {
                     onSelectTheme(MegingiardThemeOptions.cycle(effectiveSelectedTheme, BumperDirection.PREV))
                 },
@@ -2656,7 +2625,7 @@ private fun AppearanceSettingsTabContent(
                 R.string.settings_accent_color_desc,
                 stringResource(effectiveSelectedTheme.displayNameRes)
             ),
-            icon = Icons.Rounded.FormatColorFill,
+            icon = BdsaIcons.FormatColorFill,
             paletteColors = MegingiardAccentPresets,
             selectedColor = accentColor,
             onColorSelected = { onSelectAccentColor(it.toArgb()) }
@@ -2665,7 +2634,7 @@ private fun AppearanceSettingsTabContent(
         GamepadActionCard(
             title = stringResource(R.string.settings_custom_color_title),
             description = stringResource(R.string.settings_custom_color_desc),
-            icon = Icons.Rounded.Colorize,
+            icon = BdsaIcons.Colorize,
             actionLeadingContent = {
                 GamepadColorSwatch(
                     color = customSwatchColor,
@@ -2680,7 +2649,7 @@ private fun AppearanceSettingsTabContent(
         title = stringResource(R.string.settings_ui_look_title),
         description = stringResource(R.string.settings_ui_look_desc),
         selectedText = selectedUiLookPref.displayNameFor(context, profile),
-        icon = Icons.Rounded.Layers,
+        icon = BdsaIcons.Layers,
         onPrevious = {
             onSetUiLookMode(uiLookOptions.cycle(selectedUiLookPref, BumperDirection.PREV).id)
         },
@@ -2694,7 +2663,7 @@ private fun AppearanceSettingsTabContent(
         description = stringResource(R.string.settings_retroid_readability_desc),
         checked = retroidReadabilityBoost,
         enabled = isRetroidLookActive,
-        icon = Icons.Rounded.Tune,
+        icon = BdsaIcons.Tune,
         onCheckedChange = onToggleRetroidReadabilityBoost
     )
 
@@ -2702,7 +2671,7 @@ private fun AppearanceSettingsTabContent(
         title = stringResource(R.string.settings_inject_os_theme_title),
         description = stringResource(R.string.settings_inject_os_theme_desc),
         checked = injectSystemTheme,
-        icon = Icons.Rounded.SettingsSuggest,
+        icon = BdsaIcons.SettingsSuggest,
         onCheckedChange = onToggleInjectSystemTheme
     )
 }
@@ -2803,7 +2772,7 @@ private fun CustomAccentSubPageContent(
         } else {
             stringResource(R.string.settings_color_undo_desc_unchanged, workingHex)
         },
-        icon = Icons.AutoMirrored.Rounded.Undo,
+        icon = BdsaIcons.Undo,
         actionLeadingContent = {
             if (hasChanges) {
                 Row(
@@ -2835,7 +2804,7 @@ private fun CustomAccentSubPageContent(
     GamepadActionCard(
         title = stringResource(R.string.settings_color_save_title),
         description = stringResource(R.string.settings_color_save_desc, workingHex),
-        icon = Icons.Rounded.Save,
+        icon = BdsaIcons.Save,
         actionText = stringResource(R.string.gamepad_action_save),
         onClick = { onSaveColor(workingColor) }
     )
@@ -2859,7 +2828,7 @@ private fun UpdatesSettingsTabContent(
         title = stringResource(R.string.settings_auto_update_check),
         description = stringResource(R.string.help_settings_auto_update_desc),
         checked = autoUpdateCheckEnabled,
-        icon = Icons.Rounded.Update,
+        icon = BdsaIcons.Update,
         onCheckedChange = { UpdateManager.setAutoUpdateCheckEnabled(it) },
         modifier = Modifier.firstDeckItem()
     )
@@ -2919,7 +2888,7 @@ private fun UpdatesSettingsTabContent(
                 R.string.help_settings_add_to_obtainium_desc
             }
         ),
-        icon = Icons.Rounded.Download,
+        icon = BdsaIcons.Download,
         onClick = {
             if (!launchUrlOnPrimaryDisplay(context, "obtainium://add/${UpdateManager.BDSA_OBTAINIUM_REPO_URL}")) {
                 AppLog.w("MainActivity", "Obtainium deep link failed, falling back to browser")
@@ -2938,7 +2907,7 @@ private fun LicensesOverviewSubPageContent(
     GamepadActionCard(
         title = stringResource(R.string.app_name),
         description = stringResource(R.string.licenses_app_desc),
-        icon = Icons.Rounded.Gavel,
+        icon = BdsaIcons.Gavel,
         trailingContent = {
             GamepadPill(
                 text = stringResource(R.string.licenses_app_pill),
@@ -2955,7 +2924,7 @@ private fun LicensesOverviewSubPageContent(
     GamepadActionCard(
         title = stringResource(R.string.licenses_fusion_pixel_title),
         description = stringResource(R.string.licenses_fusion_pixel_desc),
-        icon = Icons.Rounded.TextFields,
+        icon = BdsaIcons.TextFields,
         actionText = stringResource(R.string.licenses_fusion_pixel_action),
         itemKey = "license_entry_fusion_pixel",
         onClick = { onOpenLicenseDetail(LauncherSubPage.LICENSE_FUSION_PIXEL) }
@@ -2964,7 +2933,7 @@ private fun LicensesOverviewSubPageContent(
     GamepadActionCard(
         title = stringResource(R.string.licenses_dosiyagi_title),
         description = stringResource(R.string.licenses_dosiyagi_desc),
-        icon = Icons.Rounded.TextFields,
+        icon = BdsaIcons.TextFields,
         actionText = stringResource(R.string.licenses_dosiyagi_action),
         itemKey = "license_entry_dosiyagi",
         onClick = { onOpenLicenseDetail(LauncherSubPage.LICENSE_DOSIYAGI) }
@@ -2975,7 +2944,7 @@ private fun LicensesOverviewSubPageContent(
     GamepadActionCard(
         title = stringResource(R.string.licenses_androidx_title),
         description = stringResource(R.string.licenses_androidx_desc),
-        icon = Icons.Rounded.Layers,
+        icon = BdsaIcons.Layers,
         actionText = stringResource(R.string.licenses_apache_action),
         itemKey = "license_entry_androidx",
         onClick = { onOpenLicenseDetail(LauncherSubPage.LICENSE_ANDROIDX) }
@@ -2984,7 +2953,7 @@ private fun LicensesOverviewSubPageContent(
     GamepadActionCard(
         title = stringResource(R.string.licenses_kotlin_title),
         description = stringResource(R.string.licenses_kotlin_desc),
-        icon = Icons.Rounded.DeveloperBoard,
+        icon = BdsaIcons.DeveloperBoard,
         actionText = stringResource(R.string.licenses_apache_action),
         itemKey = "license_entry_kotlin",
         onClick = { onOpenLicenseDetail(LauncherSubPage.LICENSE_KOTLIN) }
@@ -3402,7 +3371,7 @@ private fun DiagnosticsSettingsTabContent(
     GamepadActionCard(
         title = stringResource(R.string.diag_privileged_helper_title),
         description = stringResource(R.string.diag_privileged_helper_desc),
-        icon = Icons.Rounded.Security,
+        icon = BdsaIcons.Security,
         trailingContent = {
             GamepadPill(
                 text = stringResource(
@@ -3418,7 +3387,7 @@ private fun DiagnosticsSettingsTabContent(
     GamepadActionCard(
         title = stringResource(R.string.diag_pserver_title),
         description = stringResource(R.string.diag_pserver_desc, profile.displayName),
-        icon = Icons.Rounded.DeveloperBoard,
+        icon = BdsaIcons.DeveloperBoard,
         trailingContent = {
             GamepadPill(
                 text = stringResource(
@@ -3433,7 +3402,7 @@ private fun DiagnosticsSettingsTabContent(
     GamepadActionCard(
         title = stringResource(R.string.diag_stock_process_title),
         description = stringResource(R.string.diag_stock_process_desc, profile.stockAssistantPackage),
-        icon = Icons.Rounded.Layers,
+        icon = BdsaIcons.Layers,
         trailingContent = {
             GamepadPill(
                 text = stringResource(
@@ -3452,7 +3421,7 @@ private fun DiagnosticsSettingsTabContent(
                 R.string.diag_megingiard_desc,
                 stringResource(syncedMegingiardOption.displayNameRes)
             ),
-            icon = Icons.Rounded.Hub,
+            icon = BdsaIcons.Hub,
             trailingContent = {
                 GamepadPill(
                     text = stringResource(R.string.diag_status_detected),

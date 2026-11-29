@@ -20,8 +20,7 @@ import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.DragHandle
-import androidx.compose.material.icons.rounded.Save
+import com.stormpanda.betterdualscreenassistant.ui.icons.BdsaIcons
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -192,7 +191,7 @@ fun GamepadSaveExitActionRow(
     onDiscard: () -> Unit,
     modifier: Modifier = Modifier,
     description: String? = null,
-    saveIcon: ImageVector = Icons.Rounded.Save,
+    saveIcon: ImageVector = BdsaIcons.Save,
     saveActionText: String = stringResource(R.string.gamepad_action_save),
     pulseOnChanges: Boolean = false,
     enabled: Boolean = true,
@@ -538,7 +537,7 @@ fun GamepadReorderCard(
                 ) {
                     // Drag Handle on the left of badge
                     Icon(
-                        imageVector = Icons.Rounded.DragHandle,
+                        imageVector = BdsaIcons.DragHandle,
                         contentDescription = stringResource(R.string.cd_drag_reorder),
                         tint = if (isFocused || isMoving || isDragging) colors.accent else colors.onSurfaceSecondary,
                         modifier =

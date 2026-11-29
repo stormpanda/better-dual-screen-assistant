@@ -24,7 +24,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.Tune
+import com.stormpanda.betterdualscreenassistant.ui.icons.BdsaIcons
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -470,7 +470,7 @@ fun GamepadSliderCard(
         if (isAdjusting && hasFineStep) {
             DialogToastManager.showPersistent(
                 message = toastMessage,
-                icon = Icons.Rounded.Tune,
+                icon = BdsaIcons.Tune,
             )
             onDispose {
                 DialogToastManager.clear()
