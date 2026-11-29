@@ -34,6 +34,8 @@ object UpdateManager {
     const val FAILURE_BACKOFF_INTERVAL_MS = 10 * 60 * 1000L // 10 minutes
     private const val MAX_RELEASE_JSON_CHARS = 256 * 1024 // 256 KiB
 
+    internal const val PREFS_NAME = "bdsa_update_prefs"
+
     private const val PREF_AUTO_UPDATE_CHECK_ENABLED = "auto_update_check_enabled"
     private const val PREF_LATEST_RELEASE_TAG = "latest_release_tag"
     private const val PREF_LATEST_RELEASE_URL = "latest_release_url"
@@ -77,8 +79,39 @@ object UpdateManager {
     private fun getPrefs(): SharedPreferences? {
         val ctx = appContext ?: return null
         return runCatching {
-            DirectBootPrefs.open(ctx, SystemSettingsRepository.PREFS_NAME)
+            DirectBootPrefs.open(ctx, PREFS_NAME)
         }.getOrNull()
+    }
+
+    private fun migrateLegacyPrefsIfNeeded(ctx: Context, target: SharedPreferences) {
+        if (target.contains(PREF_AUTO_UPDATE_CHECK_ENABLED) || target.contains(PREF_LATEST_RELEASE_TAG)) {
+            return
+        }
+        val legacy = runCatching {
+            DirectBootPrefs.open(ctx, SystemSettingsRepository.PREFS_NAME)
+        }.getOrNull() ?: return
+        var hasLegacy = false
+        val editor = target.edit()
+        if (legacy.contains(PREF_AUTO_UPDATE_CHECK_ENABLED)) {
+            editor.putBoolean(
+                PREF_AUTO_UPDATE_CHECK_ENABLED,
+                legacy.getBoolean(PREF_AUTO_UPDATE_CHECK_ENABLED, true)
+            )
+            hasLegacy = true
+        }
+        val legacyTag = legacy.getString(PREF_LATEST_RELEASE_TAG, "") ?: ""
+        if (legacyTag.isNotEmpty()) {
+            editor.putString(PREF_LATEST_RELEASE_TAG, legacyTag)
+            hasLegacy = true
+        }
+        val legacyUrl = legacy.getString(PREF_LATEST_RELEASE_URL, "") ?: ""
+        if (legacyUrl.isNotEmpty()) {
+            editor.putString(PREF_LATEST_RELEASE_URL, legacyUrl)
+            hasLegacy = true
+        }
+        if (hasLegacy) {
+            editor.apply()
+        }
     }
 
     internal fun isValidGithubReleaseUrl(urlStr: String): Boolean {
@@ -106,6 +139,7 @@ object UpdateManager {
             val prefs = getPrefs() ?: return
             prefsLoaded = true
             runCatching {
+                appContext?.let { migrateLegacyPrefsIfNeeded(it, prefs) }
                 val autoEnabled = prefs.getBoolean(PREF_AUTO_UPDATE_CHECK_ENABLED, true)
                 _autoUpdateCheckEnabled.value = autoEnabled
 

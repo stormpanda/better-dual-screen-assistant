@@ -55,7 +55,6 @@ import com.stormpanda.betterdualscreenassistant.ui.overlay.AssistantOverlayScree
 import com.stormpanda.betterdualscreenassistant.ui.theme.AppThemeOption
 import com.stormpanda.betterdualscreenassistant.ui.theme.computeOverlayNormalizedDensity
 import com.stormpanda.betterdualscreenassistant.ui.theme.resolveTccPalette
-import com.stormpanda.megingiard.update.UpdateManager
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlin.math.roundToInt
@@ -274,8 +273,6 @@ class ScreenOverlayManager(
             cleanupExitingAssistant()
 
             repository.refreshAll()
-            UpdateManager.init(context)
-            UpdateManager.checkForUpdates(force = false)
             if (repository.dualScreenDisplayMode.value == 0 && repository.touchLockEnabled.value) {
                 // Temporarily allow bottom-screen touch while the Assistant Overlay is open
                 PrivilegedBridge.setSystemProperty("sys.temp.disabled.touch", "0,0")

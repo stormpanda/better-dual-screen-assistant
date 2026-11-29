@@ -22,10 +22,17 @@ class UpdateManagerTest {
     @Before
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
-        context.getSharedPreferences(SystemSettingsRepository.PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .clear()
-            .commit()
+        listOf(SystemSettingsRepository.PREFS_NAME, UpdateManager.PREFS_NAME).forEach { prefsName ->
+            context.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
+                .edit()
+                .clear()
+                .commit()
+            context.createDeviceProtectedStorageContext()
+                ?.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
+                ?.edit()
+                ?.clear()
+                ?.commit()
+        }
         fullResetUpdateManager()
     }
 
@@ -146,5 +153,18 @@ class UpdateManagerTest {
         UpdateManager.checkForUpdates(force = false, currentVersion = "1.0.0")
         assertFalse(UpdateManager.isChecking.value)
         assertNull(UpdateManager.checkError.value)
+    }
+
+    @Test
+    fun `setAutoUpdateCheckEnabled persists to isolated update prefs without writing bdsa_prefs`() {
+        UpdateManager.init(context, currentVersion = "1.0.0")
+        UpdateManager.setAutoUpdateCheckEnabled(false)
+        Thread.sleep(60L)
+
+        val isolated = context.getSharedPreferences(UpdateManager.PREFS_NAME, Context.MODE_PRIVATE)
+        val mainPrefs = context.getSharedPreferences(SystemSettingsRepository.PREFS_NAME, Context.MODE_PRIVATE)
+        assertTrue(isolated.contains("auto_update_check_enabled"))
+        assertFalse(isolated.getBoolean("auto_update_check_enabled", true))
+        assertFalse(mainPrefs.contains("auto_update_check_enabled"))
     }
 }
