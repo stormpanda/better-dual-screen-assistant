@@ -301,7 +301,7 @@ object PrivilegedBridge {
                 }
                 lastSpawnAttemptElapsedMs = android.os.SystemClock.elapsedRealtime()
                 val apkPath = PServerClient.shellQuote(appContext.applicationInfo.sourceDir)
-                val cmd = "CLASSPATH=$apkPath /system/bin/app_process /system/bin " +
+                val cmd = "CLASSPATH=$apkPath /system/bin/app_process -Xusejit:false -Xms2m -Xmx48m /system/bin " +
                     "com.stormpanda.betterdualscreenassistant.privileged.PrivilegedHelperMain >/dev/null 2>&1 &"
                 PServerClient.exec(cmd, wait = false)
             } catch (t: Throwable) {

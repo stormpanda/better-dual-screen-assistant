@@ -221,8 +221,9 @@ object PrivilegedHelperMain {
                 Looper.prepareMainLooper()
             }
             val mainHandler = Handler(Looper.getMainLooper())
-            val sysCtx = createSystemContextOnLooperThread()
-            val binder = HelperBinder(sysCtx, mainHandler)
+            // Defer ActivityThread.systemMain() until an operation actually needs a Context
+            // so startup avoids loading framework UI/resource state unless required.
+            val binder = HelperBinder(null, mainHandler)
             val bundle = Bundle().apply {
                 putBinder(EXTRA_BINDER, binder)
             }
@@ -309,9 +310,13 @@ object PrivilegedHelperMain {
     }
 
     class HelperBinder(
-        private val systemContext: Context?,
+        initialSystemContext: Context?,
         private val mainHandler: Handler
     ) : Binder() {
+        private val systemContextLock = Any()
+
+        @Volatile
+        private var systemContext: Context? = initialSystemContext
         private val serviceManagerClass = Class.forName("android.os.ServiceManager")
         private val getServiceMethod =
             serviceManagerClass.getMethod("getService", String::class.java)
@@ -450,7 +455,7 @@ object PrivilegedHelperMain {
         }
 
         private val mediaRouter2Manager: Any? by lazy {
-            createMediaRouter2Manager(systemContext)
+            createMediaRouter2Manager(resolveSystemContext())
         }
 
         private val mediaRouterServiceProxy: Any? by lazy {
@@ -3583,30 +3588,36 @@ object PrivilegedHelperMain {
 
         private fun resolveSystemContext(): Context? {
             systemContext?.let { return it }
-            return try {
-                val atClass = Class.forName("android.app.ActivityThread")
-                val existingAt = atClass.getMethod("currentActivityThread").invoke(null)
-                if (existingAt != null) {
-                    return atClass.getMethod("getSystemContext").invoke(existingAt) as? Context
-                }
-                if (Looper.myLooper() != null) {
-                    createSystemContextOnLooperThread()
-                } else {
-                    var resolved: Context? = null
-                    val latch = java.util.concurrent.CountDownLatch(1)
-                    mainHandler.post {
-                        try {
-                            resolved = createSystemContextOnLooperThread()
-                        } finally {
-                            latch.countDown()
+            return synchronized(systemContextLock) {
+                systemContext?.let { return@synchronized it }
+                try {
+                    val atClass = Class.forName("android.app.ActivityThread")
+                    val existingAt = atClass.getMethod("currentActivityThread").invoke(null)
+                    val resolved = if (existingAt != null) {
+                        atClass.getMethod("getSystemContext").invoke(existingAt) as? Context
+                    } else if (Looper.myLooper() == mainHandler.looper) {
+                        createSystemContextOnLooperThread()
+                    } else {
+                        var mainResolved: Context? = null
+                        val latch = java.util.concurrent.CountDownLatch(1)
+                        mainHandler.post {
+                            try {
+                                mainResolved = createSystemContextOnLooperThread()
+                            } finally {
+                                latch.countDown()
+                            }
                         }
+                        latch.await(1500L, java.util.concurrent.TimeUnit.MILLISECONDS)
+                        mainResolved
                     }
-                    latch.await(1500L, java.util.concurrent.TimeUnit.MILLISECONDS)
+                    if (resolved != null) {
+                        systemContext = resolved
+                    }
                     resolved
+                } catch (t: Throwable) {
+                    Log.w(TAG, "Failed to resolve system context in helper", t)
+                    null
                 }
-            } catch (t: Throwable) {
-                Log.w(TAG, "Failed to resolve system context in helper", t)
-                null
             }
         }
 
@@ -3809,7 +3820,7 @@ object PrivilegedHelperMain {
             screenRecorderInstance?.let { return it }
             return synchronized(screenRecorderLock) {
                 screenRecorderOverride ?: screenRecorderInstance ?: ScreenRecorderEngine(
-                    contextProvider = { systemContext ?: getOrCreateDisplay0Context() },
+                    contextProvider = { resolveSystemContext() ?: getOrCreateDisplay0Context() },
                     displayManagerProxy = displayManagerProxy,
                     profileProvider = { resolveActiveDeviceProfile() }
                 ).also {
@@ -4025,7 +4036,7 @@ object PrivilegedHelperMain {
             }
 
             // 2. Query DisplayManager.getDisplay(logicalDisplayId) (VMRuntime hidden-API exemptions active in UID 0)
-            val ctx = systemContext ?: getOrCreateDisplay0Context()
+            val ctx = resolveSystemContext() ?: getOrCreateDisplay0Context()
             if (ctx != null) {
                 try {
                     val display = ctx.getSystemService(DisplayManager::class.java)?.getDisplay(logicalDisplayId)

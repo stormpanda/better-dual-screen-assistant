@@ -2259,6 +2259,17 @@ class PrivilegedBinderProviderAndHelperTest {
         assertFalse(exitCalled)
     }
 
+    @Test
+    fun `HelperBinder keeps systemContext null until UI or system context features are requested`() {
+        val helperBinder = createAuthorizedHelperBinder()
+        val sysCtxField = PrivilegedHelperMain.HelperBinder::class.java
+            .getDeclaredField("systemContext").apply { isAccessible = true }
+        assertEquals(null, sysCtxField.get(helperBinder))
+
+        registerMockClientAndCaptureDeathRecipient(helperBinder, replaceStock = true)
+        assertEquals(null, sysCtxField.get(helperBinder))
+    }
+
     private fun registerMockClientAndCaptureDeathRecipient(
         helperBinder: PrivilegedHelperMain.HelperBinder,
         replaceStock: Boolean

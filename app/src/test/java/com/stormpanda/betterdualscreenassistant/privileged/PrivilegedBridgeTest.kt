@@ -750,4 +750,20 @@ class PrivilegedBridgeTest {
         PrivilegedBridge.onHelperBinderReceived(helper3)
         assertEquals(listOf(true, true), fpsStates)
     }
+
+    @Test
+    fun `ensureStarted launches PrivilegedHelperMain with lean ART flags`() {
+        PrivilegedBridge.resetForTesting()
+        setPServerCachedBinder(createFakePServerBinder())
+        PrivilegedBridge.ensureStarted(context)
+        val deadline = System.currentTimeMillis() + 2_000L
+        while (System.currentTimeMillis() < deadline &&
+            pServerCommands.none { it.contains("PrivilegedHelperMain") }
+        ) {
+            Thread.sleep(15L)
+        }
+        val spawnCmd = pServerCommands.firstOrNull { it.contains("PrivilegedHelperMain") }
+        assertTrue("Expected app_process spawn command, got $pServerCommands", spawnCmd != null)
+        assertTrue(spawnCmd!!.contains("/system/bin/app_process -Xusejit:false -Xms2m -Xmx48m /system/bin"))
+    }
 }
