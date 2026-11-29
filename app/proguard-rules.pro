@@ -15,4 +15,5 @@
 # and `Intent.setClassName` from PrivilegedHelperMain's persistent supervisor
 -keepnames class com.stormpanda.betterdualscreenassistant.MainActivity
 -keepnames class com.stormpanda.betterdualscreenassistant.privileged.PrivilegedBinderProvider
+-keepnames class com.stormpanda.betterdualscreenassistant.settings.SettingsBridgeProvider
 -keepnames class com.stormpanda.betterdualscreenassistant.service.AssistantForegroundService

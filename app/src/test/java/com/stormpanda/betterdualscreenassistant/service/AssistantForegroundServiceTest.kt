@@ -231,6 +231,10 @@ class AssistantForegroundServiceTest {
         val pm = context.packageManager
         val activityInfo = pm.getActivityInfo(ComponentName(context, MainActivity::class.java), 0)
         assertTrue((activityInfo.flags and ActivityInfo.FLAG_EXCLUDE_FROM_RECENTS) != 0)
+        assertTrue(
+            "MainActivity should run in :settings process, got ${activityInfo.processName}",
+            activityInfo.processName.endsWith(":settings")
+        )
 
         val assistantAlias = ComponentName(
             context.packageName,

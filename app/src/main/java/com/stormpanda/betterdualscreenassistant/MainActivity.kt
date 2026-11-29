@@ -129,11 +129,9 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.stormpanda.betterdualscreenassistant.plugin.BdsaPluginContract
 import com.stormpanda.betterdualscreenassistant.plugin.PluginIconLoader
-import com.stormpanda.betterdualscreenassistant.plugin.PluginRegistry
 import com.stormpanda.betterdualscreenassistant.plugin.PluginTileDefinition
 import com.stormpanda.betterdualscreenassistant.plugin.RegisteredPlugin
-import com.stormpanda.betterdualscreenassistant.privileged.PServerClient
-import com.stormpanda.betterdualscreenassistant.privileged.PrivilegedBridge
+import com.stormpanda.betterdualscreenassistant.settings.SettingsBridge
 import com.stormpanda.betterdualscreenassistant.system.AppLanguage
 import com.stormpanda.betterdualscreenassistant.system.LocaleHelper
 import com.stormpanda.betterdualscreenassistant.service.AssistantForegroundService
@@ -200,6 +198,8 @@ import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 class MainActivity : ComponentActivity() {
+    private lateinit var settingsBridge: SettingsBridge
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
@@ -217,22 +217,20 @@ class MainActivity : ComponentActivity() {
         )
         UpdateManager.init(this)
         UpdateManager.checkForUpdates(force = false)
+        settingsBridge = SettingsBridge.create(applicationContext).also {
+            it.attachClient(System.identityHashCode(this))
+        }
         ensureOverlayStateForDisplay()
 
         setContent {
-            val context = LocalContext.current
-            val repo = remember {
-                SystemSettingsRepository.getInstance(context.applicationContext).also {
-                    it.register()
-                }
-            }
-            val themeModeId by repo.themeMode.collectAsState()
-            val uiLookMode by repo.uiLookMode.collectAsState()
-            val retroidReadabilityBoost by repo.retroidReadabilityBoost.collectAsState()
-            val customAccentArgb by repo.customAccentArgb.collectAsState()
-            val syncedMegingiardOption by repo.syncedMegingiardOption.collectAsState()
-            val syncedMegingiardAccentArgb by repo.syncedMegingiardAccentArgb.collectAsState()
-            val promotedToManager by repo.promotedToManager.collectAsState()
+            val snapshot by settingsBridge.snapshot.collectAsState()
+            val themeModeId = snapshot.themeMode
+            val uiLookMode = snapshot.uiLookMode
+            val retroidReadabilityBoost = snapshot.retroidReadabilityBoost
+            val customAccentArgb = snapshot.customAccentArgb
+            val syncedMegingiardOption = snapshot.syncedMegingiardOption
+            val syncedMegingiardAccentArgb = snapshot.syncedMegingiardAccentArgb
+            val promotedToManager = snapshot.promotedToManager
 
             LaunchedEffect(promotedToManager) {
                 title = getString(
@@ -280,7 +278,7 @@ class MainActivity : ComponentActivity() {
                                 .background(appColors.appBackground)
                                 .statusBarsPadding()
                         ) {
-                            BetterDualScreenSettingsScreen(repo = repo)
+                            BetterDualScreenSettingsScreen(bridge = settingsBridge)
                         }
                     }
                 }
@@ -290,28 +288,25 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        SystemSettingsRepository.getInstance(applicationContext)
-            .setMainActivityStarted(System.identityHashCode(this), started = true)
+        settingsBridge.setMainActivityStarted(System.identityHashCode(this), started = true)
         ensureOverlayStateForDisplay()
     }
 
     override fun onResume() {
         super.onResume()
-        val repo = SystemSettingsRepository.getInstance(applicationContext)
-        repo.setSettingsUiActive(System.identityHashCode(this), active = true)
-        repo.refreshMegingiardSyncedTheme()
-        repo.refreshClusterTuneInstalled()
+        settingsBridge.setSettingsUiActive(System.identityHashCode(this), active = true)
+        settingsBridge.refreshMegingiardSyncedTheme()
+        settingsBridge.refreshClusterTuneInstalled()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) {
             if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-                SystemSettingsRepository.getInstance(applicationContext)
-                    .setSettingsUiActive(System.identityHashCode(this), active = true)
+                settingsBridge.setSettingsUiActive(System.identityHashCode(this), active = true)
             }
         } else {
-            SystemSettingsRepository.getInstance(applicationContext).setSettingsUiActive(
+            settingsBridge.setSettingsUiActive(
                 activityToken = System.identityHashCode(this),
                 active = false,
                 flushIfInactive = !isChangingConfigurations
@@ -320,15 +315,14 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
-        val repo = SystemSettingsRepository.getInstance(applicationContext)
         val token = System.identityHashCode(this)
         val flush = !isChangingConfigurations
-        repo.setSettingsUiActive(
+        settingsBridge.setSettingsUiActive(
             activityToken = token,
             active = false,
             flushIfInactive = flush
         )
-        repo.setMainActivityStarted(
+        settingsBridge.setMainActivityStarted(
             activityToken = token,
             started = false,
             flushIfStopped = flush
@@ -431,19 +425,21 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        val repo = SystemSettingsRepository.getInstance(applicationContext)
         val token = System.identityHashCode(this)
         val flush = !isChangingConfigurations
-        repo.setSettingsUiActive(
-            activityToken = token,
-            active = false,
-            flushIfInactive = flush
-        )
-        repo.setMainActivityStarted(
-            activityToken = token,
-            started = false,
-            flushIfStopped = flush
-        )
+        if (::settingsBridge.isInitialized) {
+            settingsBridge.setSettingsUiActive(
+                activityToken = token,
+                active = false,
+                flushIfInactive = flush
+            )
+            settingsBridge.setMainActivityStarted(
+                activityToken = token,
+                started = false,
+                flushIfStopped = flush
+            )
+            settingsBridge.detachClient(token)
+        }
         pendingUnhandledButtonBDown = false
         PrimaryOverlayInputBridge.resetJoystickState(preserveInputMode = isChangingConfigurations)
         super.onDestroy()
@@ -555,40 +551,40 @@ private val MegingiardThemeOptions = listOf(
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-private fun BetterDualScreenSettingsScreen(repo: SystemSettingsRepository) {
+private fun BetterDualScreenSettingsScreen(bridge: SettingsBridge) {
     val context = LocalContext.current
     val profile = remember(context) { DeviceProfile.current(context) }
     val scope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
     val isOverlayDark = LocalTccColors.current.isDark
 
-    val themeModeId by repo.themeMode.collectAsState()
-    val uiLookMode by repo.uiLookMode.collectAsState()
-    val retroidReadabilityBoost by repo.retroidReadabilityBoost.collectAsState()
+    val snapshot by bridge.snapshot.collectAsState()
+    val themeModeId = snapshot.themeMode
+    val uiLookMode = snapshot.uiLookMode
+    val retroidReadabilityBoost = snapshot.retroidReadabilityBoost
     val selectedTheme = AppThemeOption.fromId(themeModeId)
-    val customAccentArgb by repo.customAccentArgb.collectAsState()
-    val injectSystemTheme by repo.injectOsTheme.collectAsState()
-    val syncedMegingiardOption by repo.syncedMegingiardOption.collectAsState()
-    val showCloseBottomScreenTip by repo.showCloseBottomScreenTip.collectAsState()
-    val rememberLastTab by repo.rememberLastTab.collectAsState()
-    val rememberLastQuickTogglePage by repo.rememberLastQuickTogglePage.collectAsState()
-    val showLedBrightnessSlider by repo.showLedBrightnessSlider.collectAsState()
-    val showSwapScreensButton by repo.showSwapScreensButton.collectAsState()
-    val showEditButton by repo.showEditButton.collectAsState()
-    val showTasksButton by repo.showTasksButton.collectAsState()
-    val accurateGameFps by repo.accurateGameFps.collectAsState()
-    val cpuFreqScalingMode by repo.cpuFreqScalingMode.collectAsState()
-    val tempFahrenheit by repo.tempFahrenheit.collectAsState()
-    val screenshotTargetMode by repo.screenshotTargetMode.collectAsState()
-    val promotedToManager by repo.promotedToManager.collectAsState()
-    val isMegingiardAvailable by repo.isMegingiardProviderAvailable.collectAsState()
-    val isClusterTuneInstalled by repo.isClusterTuneInstalled.collectAsState()
-    val quickTileOrder by repo.quickTileOrder.collectAsState()
-    val unifiedQuickTileOrder by repo.unifiedQuickTileOrder.collectAsState()
-    val disabledQuickTiles by repo.disabledQuickTiles.collectAsState()
-    val pluginRegistry = remember(context) { PluginRegistry.getInstance(context) }
-    val registeredPlugins by pluginRegistry.plugins.collectAsState()
-    val enabledPluginTileKeys by pluginRegistry.enabledPluginTileKeys.collectAsState()
+    val customAccentArgb = snapshot.customAccentArgb
+    val injectSystemTheme = snapshot.injectOsTheme
+    val syncedMegingiardOption = snapshot.syncedMegingiardOption
+    val showCloseBottomScreenTip = snapshot.showCloseBottomScreenTip
+    val rememberLastTab = snapshot.rememberLastTab
+    val rememberLastQuickTogglePage = snapshot.rememberLastQuickTogglePage
+    val showLedBrightnessSlider = snapshot.showLedBrightnessSlider
+    val showSwapScreensButton = snapshot.showSwapScreensButton
+    val showEditButton = snapshot.showEditButton
+    val showTasksButton = snapshot.showTasksButton
+    val accurateGameFps = snapshot.accurateGameFps
+    val cpuFreqScalingMode = snapshot.cpuFreqScalingMode
+    val tempFahrenheit = snapshot.tempFahrenheit
+    val screenshotTargetMode = snapshot.screenshotTargetMode
+    val promotedToManager = snapshot.promotedToManager
+    val isMegingiardAvailable = snapshot.isMegingiardProviderAvailable
+    val isClusterTuneInstalled = snapshot.isClusterTuneInstalled
+    val quickTileOrder = snapshot.quickTileOrder
+    val unifiedQuickTileOrder = snapshot.unifiedQuickTileOrder
+    val disabledQuickTiles = snapshot.disabledQuickTiles
+    val registeredPlugins = snapshot.registeredPlugins
+    val enabledPluginTileKeys = snapshot.enabledPluginTileKeys
 
     val autoUpdateCheckEnabled by UpdateManager.autoUpdateCheckEnabled.collectAsStateWithLifecycle()
     val updateAvailable by UpdateManager.updateAvailable.collectAsStateWithLifecycle()
@@ -620,7 +616,7 @@ private fun BetterDualScreenSettingsScreen(repo: SystemSettingsRepository) {
     val currentSubPage = subPageStack.lastOrNull()
     var isVisualReorderGridActive by remember { mutableStateOf(false) }
 
-    val helperConnected by PrivilegedBridge.isHelperConnected.collectAsState()
+    val helperConnected = snapshot.helperConnected
     var pServerAvailable by remember { mutableStateOf(false) }
     var stockDisabled by remember { mutableStateOf(true) }
     var isRefreshingStatus by remember { mutableStateOf(false) }
@@ -634,8 +630,7 @@ private fun BetterDualScreenSettingsScreen(repo: SystemSettingsRepository) {
 
     suspend fun refreshStatus() {
         withContext(Dispatchers.IO) {
-            val pAvail = PServerClient.isAvailable()
-            val sEnabled = PServerClient.isStockAssistantEnabled(context)
+            val (pAvail, sEnabled) = bridge.queryDiagnosticStatus()
             withContext(Dispatchers.Main) {
                 pServerAvailable = pAvail
                 stockDisabled = !sEnabled
@@ -646,8 +641,8 @@ private fun BetterDualScreenSettingsScreen(repo: SystemSettingsRepository) {
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                repo.refreshAll()
-                pluginRegistry.refreshPlugins()
+                bridge.refreshAll()
+                bridge.refreshPlugins()
                 scope.launch { refreshStatus() }
             }
         }
@@ -826,45 +821,45 @@ private fun BetterDualScreenSettingsScreen(repo: SystemSettingsRepository) {
                                                 onToggleReplaceStock = { replaceStock ->
                                                     stockDisabled = replaceStock
                                                     scope.launch(Dispatchers.IO) {
-                                                        PServerClient.setStockAssistantEnabled(!replaceStock, context)
+                                                        bridge.setStockAssistantEnabled(!replaceStock)
                                                         refreshStatus()
                                                     }
                                                 },
                                                 onToggleCloseBottomScreenTip = { enabled ->
-                                                    repo.setNoMoreCloseBottomScreenTip(!enabled)
+                                                    bridge.setNoMoreCloseBottomScreenTip(!enabled)
                                                 },
                                                 onToggleRememberLastTab = { enabled ->
-                                                    repo.setRememberLastTab(enabled)
+                                                    bridge.setRememberLastTab(enabled)
                                                 },
                                                 onToggleRememberLastQuickTogglePage = { enabled ->
-                                                    repo.setRememberLastQuickTogglePage(enabled)
+                                                    bridge.setRememberLastQuickTogglePage(enabled)
                                                 },
                                                 onToggleShowEditButton = { enabled ->
-                                                    repo.setShowEditButton(enabled)
+                                                    bridge.setShowEditButton(enabled)
                                                 },
                                                 onToggleShowTasksButton = { enabled ->
-                                                    repo.setShowTasksButton(enabled)
+                                                    bridge.setShowTasksButton(enabled)
                                                 },
                                                 onToggleShowSwapScreensButton = { enabled ->
-                                                    repo.setShowSwapScreensButton(enabled)
+                                                    bridge.setShowSwapScreensButton(enabled)
                                                 },
                                                 onToggleShowLedBrightnessSlider = { enabled ->
-                                                    repo.setShowLedBrightnessSlider(enabled)
+                                                    bridge.setShowLedBrightnessSlider(enabled)
                                                 },
                                                 onToggleAccurateGameFps = { enabled ->
-                                                    repo.setAccurateGameFps(enabled)
+                                                    bridge.setAccurateGameFps(enabled)
                                                 },
                                                 onSetCpuFreqScalingMode = { scalingMode ->
-                                                    repo.setCpuFreqScalingMode(scalingMode)
+                                                    bridge.setCpuFreqScalingMode(scalingMode)
                                                 },
                                                 onSetTempFahrenheit = { fahrenheit ->
-                                                    repo.setTempFahrenheit(fahrenheit)
+                                                    bridge.setTempFahrenheit(fahrenheit)
                                                 },
                                                 onSetScreenshotTargetMode = { mode ->
-                                                    repo.setScreenshotTargetMode(mode)
+                                                    bridge.setScreenshotTargetMode(mode)
                                                 },
                                                 onTogglePromotedToManager = { promoted ->
-                                                    repo.setPromotedToManager(promoted)
+                                                    bridge.setPromotedToManager(promoted)
                                                     DialogToastManager.show(
                                                         context.getString(
                                                             if (promoted) {
@@ -890,7 +885,7 @@ private fun BetterDualScreenSettingsScreen(repo: SystemSettingsRepository) {
                                                 registeredPlugins = registeredPlugins,
                                                 enabledPluginTileKeys = enabledPluginTileKeys,
                                                 onMoveActiveTile = { fromIndex, toIndex, activeKeys ->
-                                                    repo.moveActiveUnifiedQuickTile(
+                                                    bridge.moveActiveUnifiedQuickTile(
                                                         fromActiveIndex = fromIndex,
                                                         toActiveIndex = toIndex,
                                                         activeOrderedKeys = activeKeys
@@ -900,7 +895,7 @@ private fun BetterDualScreenSettingsScreen(repo: SystemSettingsRepository) {
                                                     subPageStack = listOf(LauncherSubPage.ENABLE_DISABLE_TOGGLES)
                                                 },
                                                 onResetDefaults = {
-                                                    repo.resetQuickTilesToDefault()
+                                                    bridge.resetQuickTilesToDefault()
                                                 },
                                                 onGridActiveChanged = { active ->
                                                     isVisualReorderGridActive = active
@@ -920,16 +915,16 @@ private fun BetterDualScreenSettingsScreen(repo: SystemSettingsRepository) {
                                                 syncedMegingiardOption = syncedMegingiardOption,
                                                 isMegingiardAvailable = isMegingiardAvailable,
                                                 promotedToManager = promotedToManager,
-                                                onSelectTheme = { repo.setThemeMode(it.id) },
-                                                onSetUiLookMode = { repo.setUiLookMode(it) },
+                                                onSelectTheme = { bridge.setThemeMode(it.id) },
+                                                onSetUiLookMode = { bridge.setUiLookMode(it) },
                                                 onToggleRetroidReadabilityBoost = {
-                                                    repo.setRetroidReadabilityBoost(it)
+                                                    bridge.setRetroidReadabilityBoost(it)
                                                 },
-                                                onSelectAccentColor = { repo.setCustomAccentArgb(it) },
+                                                onSelectAccentColor = { bridge.setCustomAccentArgb(it) },
                                                 onOpenCustomAccent = {
                                                     subPageStack = listOf(LauncherSubPage.CUSTOM_ACCENT)
                                                 },
-                                                onToggleInjectSystemTheme = { repo.setInjectOsTheme(it) }
+                                                onToggleInjectSystemTheme = { bridge.setInjectOsTheme(it) }
                                             )
                                         }
 
@@ -938,13 +933,10 @@ private fun BetterDualScreenSettingsScreen(repo: SystemSettingsRepository) {
                                                 profile = profile,
                                                 plugins = registeredPlugins,
                                                 onTogglePluginEnabled = { pkg, enabled ->
-                                                    pluginRegistry.setPluginEnabled(pkg, enabled)
-                                                    val activePluginCount = pluginRegistry.activePluginTilesMap(profile).size
-                                                    repo.ensureAtLeastOneTileEnabled(activePluginCount)
+                                                    bridge.setPluginEnabled(pkg, enabled)
                                                 },
                                                 onRescanPlugins = {
-                                                    pluginRegistry.refreshPlugins()
-                                                    val count = pluginRegistry.plugins.value.size
+                                                    val count = bridge.refreshPlugins()
                                                     DialogToastManager.show(
                                                         context.resources.getQuantityString(
                                                             R.plurals.settings_plugins_rescan_toast,
@@ -989,9 +981,7 @@ private fun BetterDualScreenSettingsScreen(repo: SystemSettingsRepository) {
                                                         if (isRefreshingStatus) return@DiagnosticsSettingsTabContent
                                                         isRefreshingStatus = true
                                                         scope.launch(Dispatchers.IO) {
-                                                            PrivilegedBridge.ensureInitialized(context)
-                                                            PServerClient.ensurePermissionsGranted(context)
-                                                            repo.refreshAll()
+                                                            bridge.reconnectAndRefresh()
                                                             refreshStatus()
                                                             withContext(Dispatchers.Main) {
                                                                 isRefreshingStatus = false
@@ -1017,7 +1007,7 @@ private fun BetterDualScreenSettingsScreen(repo: SystemSettingsRepository) {
                                         onSaveColor = { newColor ->
                                             val argb = newColor.toArgb()
                                             customSwatchColorArgb = argb
-                                            repo.setCustomAccentArgb(argb)
+                                            bridge.setCustomAccentArgb(argb)
                                             subPageStack = subPageStack.dropLast(1)
                                         }
                                     )
@@ -1040,15 +1030,14 @@ private fun BetterDualScreenSettingsScreen(repo: SystemSettingsRepository) {
                                         enabledPluginTileKeys = enabledPluginTileKeys,
                                         promotedToManager = promotedToManager,
                                         onSetTileEnabled = { tile, enabled ->
-                                            val activePluginCount = pluginRegistry.activePluginTilesMap(profile).size
-                                            repo.setQuickTileEnabled(tile, enabled, activePluginCount)
+                                            bridge.setQuickTileEnabled(tile, enabled)
                                         },
                                         onSetPluginTileEnabled = { tileKey, enabled ->
-                                            if (pluginRegistry.setPluginTileEnabled(tileKey, enabled, isDarkTheme = isOverlayDark) && enabled) {
-                                                repo.ensureQuickTileKeyInOrder(tileKey)
-                                            }
-                                            val activePluginCount = pluginRegistry.activePluginTilesMap(profile).size
-                                            repo.ensureAtLeastOneTileEnabled(activePluginCount)
+                                            bridge.setPluginTileEnabled(
+                                                tileKey = tileKey,
+                                                enabled = enabled,
+                                                isDarkTheme = isOverlayDark
+                                            )
                                         }
                                     )
                                 }
