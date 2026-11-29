@@ -5,6 +5,7 @@ import android.animation.AnimatorListenerAdapter
 import android.animation.ObjectAnimator
 import android.annotation.SuppressLint
 import android.app.ActivityOptions
+import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
@@ -43,6 +44,7 @@ import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.stormpanda.betterdualscreenassistant.MainActivity
 import com.stormpanda.betterdualscreenassistant.R
+import com.stormpanda.betterdualscreenassistant.plugin.PluginIconLoader
 import com.stormpanda.betterdualscreenassistant.plugin.PluginRegistry
 import com.stormpanda.betterdualscreenassistant.privileged.PServerClient
 import com.stormpanda.betterdualscreenassistant.privileged.PrivilegedBridge
@@ -210,6 +212,29 @@ class ScreenOverlayManager(
     private var savedBottomBrightnessLinear: Float? = null
     private var topBrightnessRestoredForSleep: Boolean = false
     private var bottomBrightnessRestoredForSleep: Boolean = false
+    internal var trimHwuiMemoryOverride: ((Int) -> Unit)? = null
+
+    internal fun trimUiMemory(level: Int = ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
+        if (!isAssistantShowing || level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+            PluginIconLoader.clearCache()
+        }
+        if (!isAssistantShowing) {
+            trimHwuiMemory(level)
+        }
+    }
+
+    private fun trimHwuiMemory(level: Int) {
+        trimHwuiMemoryOverride?.let {
+            it(level)
+            return
+        }
+        try {
+            val wmgClass = Class.forName("android.view.WindowManagerGlobal")
+            val instance = wmgClass.getMethod("getInstance").invoke(null) ?: return
+            wmgClass.getMethod("trimMemory", Int::class.javaPrimitiveType).invoke(instance, level)
+        } catch (_: Throwable) {
+        }
+    }
 
     fun toggleAssistantOverlay() {
         mainHandler.post {
@@ -239,7 +264,7 @@ class ScreenOverlayManager(
         }
     }
 
-    private fun cleanupExitingAssistant() {
+    private fun cleanupExitingAssistant(trimWhenIdle: Boolean = true) {
         val oldView = exitingAssistantView
         val oldLifecycle = exitingAssistantLifecycle
         exitingAssistantView = null
@@ -253,6 +278,9 @@ class ScreenOverlayManager(
         }
         oldLifecycle?.onPause()
         oldLifecycle?.onDestroy()
+        if (trimWhenIdle && oldView != null && !isAssistantShowing) {
+            trimUiMemory(ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN)
+        }
     }
 
     fun showAssistantOverlay(
@@ -270,7 +298,7 @@ class ScreenOverlayManager(
                 repository.setLastQuickTogglePage(0)
             }
             if (isAssistantShowing) return@post
-            cleanupExitingAssistant()
+            cleanupExitingAssistant(trimWhenIdle = false)
 
             repository.refreshAll()
             if (repository.dualScreenDisplayMode.value == 0 && repository.touchLockEnabled.value) {
@@ -436,10 +464,11 @@ class ScreenOverlayManager(
                 }
                 lifecycle?.onPause()
                 lifecycle?.onDestroy()
+                trimUiMemory(ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN)
                 return@Runnable
             }
 
-            cleanupExitingAssistant()
+            cleanupExitingAssistant(trimWhenIdle = false)
             exitingAssistantView = view
             exitingAssistantLifecycle = lifecycle
 
@@ -527,6 +556,7 @@ class ScreenOverlayManager(
             if (currentProfile.blankViaBacklightSysfs) {
                 if (!interactive) {
                     hideAssistantOverlay(immediate = true)
+                    trimUiMemory(ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN)
                 } else {
                     repository.reapplyTouchDisableForCurrentMode()
                     PrivilegedBridge.setBacklightPower(context, panelIndex = 0, blanked = isTopScreenBlanked)
@@ -538,6 +568,7 @@ class ScreenOverlayManager(
             val targetBottomDisplayId = currentProfile.bottomDisplayId
             if (!interactive) {
                 hideAssistantOverlay(immediate = true)
+                trimUiMemory(ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN)
                 if (isTopScreenBlanked && !topBrightnessRestoredForSleep) {
                     repository.consumePendingBlankedTopLinear()?.takeIf { it > 0f }?.also {
                         savedTopBrightnessLinear = it

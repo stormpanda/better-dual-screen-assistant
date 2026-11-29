@@ -499,4 +499,31 @@ class ScreenOverlayManagerTest {
         verify(exactly = 2) { PrivilegedBridge.setDisplayBrightness(context, 0, 0.35f, false) }
         verify(exactly = 2) { PrivilegedBridge.setDisplayBrightness(context, 4, 0.55f, false) }
     }
+
+    @Test
+    fun `screen off trims HWUI memory and clears PluginIconLoader cache`() {
+        val manager = ScreenOverlayManager(
+            context = context,
+            repository = mockRepository,
+            telemetryMonitor = mockTelemetryMonitor,
+            overviewProxyClient = mockOverviewProxyClient
+        )
+        val trimmedLevels = mutableListOf<Int>()
+        manager.trimHwuiMemoryOverride = { trimmedLevels.add(it) }
+
+        val cacheField = com.stormpanda.betterdualscreenassistant.plugin.PluginIconLoader::class.java
+            .getDeclaredField("cache").apply { isAccessible = true }
+        @Suppress("UNCHECKED_CAST")
+        val cache = cacheField.get(com.stormpanda.betterdualscreenassistant.plugin.PluginIconLoader) as android.util.LruCache<String, Any>
+        val missingClass = Class.forName("com.stormpanda.betterdualscreenassistant.plugin.PluginIconLoader\$CachedIcon\$Missing")
+        val missingInstance = missingClass.getField("INSTANCE").get(null)
+        cache.put("com.example.plugin:1:123", missingInstance)
+        assertTrue(com.stormpanda.betterdualscreenassistant.plugin.PluginIconLoader.isCached("com.example.plugin", 1L, 123))
+
+        manager.onDeviceScreenInteractiveChanged(false)
+        ShadowLooper.idleMainLooper()
+
+        assertFalse(com.stormpanda.betterdualscreenassistant.plugin.PluginIconLoader.isCached("com.example.plugin", 1L, 123))
+        assertEquals(listOf(android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN), trimmedLevels)
+    }
 }

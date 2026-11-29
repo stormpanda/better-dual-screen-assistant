@@ -676,6 +676,18 @@ class AssistantForegroundService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW ||
+            level == android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN
+        ) {
+            com.stormpanda.betterdualscreenassistant.plugin.PluginIconLoader.clearCache()
+            if (::overlayManager.isInitialized) {
+                overlayManager.trimUiMemory(level)
+            }
+        }
+    }
+
     private fun stopActiveRecordingOnPowerTransition(reason: String) {
         if (!::repository.isInitialized) return
         if (!repository.screenRecordingState.value.isRecording) return
