@@ -301,9 +301,29 @@ object PrivilegedBridge {
                 }
                 lastSpawnAttemptElapsedMs = android.os.SystemClock.elapsedRealtime()
                 val apkPath = PServerClient.shellQuote(appContext.applicationInfo.sourceDir)
-                val cmd = "CLASSPATH=$apkPath /system/bin/app_process -Xusejit:false -Xms2m -Xmx48m /system/bin " +
+                val inlineCmd = "CLASSPATH=$apkPath /system/bin/app_process -Xusejit:false -Xms2m -Xmx48m /system/bin " +
                     "com.stormpanda.betterdualscreenassistant.privileged.PrivilegedHelperMain >/dev/null 2>&1 &"
-                PServerClient.exec(cmd, wait = false)
+                val launchCmd = try {
+                    val storageCtx = if (appContext.isDeviceProtectedStorage) {
+                        appContext
+                    } else {
+                        appContext.createDeviceProtectedStorageContext() ?: appContext
+                    }
+                    val dir = storageCtx.filesDir
+                    if (!dir.exists()) {
+                        dir.mkdirs()
+                    }
+                    val scriptFile = java.io.File(dir, "launch_helper.sh")
+                    scriptFile.writeText(
+                        "#!/system/bin/sh\n" +
+                            "CLASSPATH=$apkPath exec /system/bin/app_process -Xusejit:false -Xms2m -Xmx48m /system/bin " +
+                            "com.stormpanda.betterdualscreenassistant.privileged.PrivilegedHelperMain >/dev/null 2>&1\n"
+                    )
+                    "sh ${PServerClient.shellQuote(scriptFile.absolutePath)} &"
+                } catch (_: Throwable) {
+                    inlineCmd
+                }
+                PServerClient.exec(launchCmd, wait = false)
             } catch (t: Throwable) {
                 Log.e(TAG, "Failed to spawn PrivilegedHelperMain", t)
             } finally {

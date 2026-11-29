@@ -777,13 +777,22 @@ class PrivilegedBridgeTest {
             PrivilegedBridge.ensureStarted(context)
             val deadline = System.currentTimeMillis() + 2_000L
             while (System.currentTimeMillis() < deadline &&
-                (spawningFlag.get() || pServerCommands.none { it.contains("PrivilegedHelperMain") })
+                (spawningFlag.get() || pServerCommands.none { it.contains("launch_helper.sh") })
             ) {
                 Thread.sleep(15L)
             }
-            val spawnCmd = pServerCommands.firstOrNull { it.contains("PrivilegedHelperMain") }
-            assertTrue("Expected app_process spawn command, got $pServerCommands", spawnCmd != null)
-            assertTrue(spawnCmd!!.contains("/system/bin/app_process -Xusejit:false -Xms2m -Xmx48m /system/bin"))
+            val spawnCmd = pServerCommands.firstOrNull { it.contains("launch_helper.sh") }
+            assertTrue("Expected short script spawn command, got $pServerCommands", spawnCmd != null)
+            assertTrue(spawnCmd!!.startsWith("sh '") && spawnCmd.endsWith("/launch_helper.sh' &"))
+            assertFalse("Spawn command should not contain inline app_process", spawnCmd.contains("app_process"))
+            val storageCtx = context.createDeviceProtectedStorageContext() ?: context
+            val script = java.io.File(storageCtx.filesDir, "launch_helper.sh").readText()
+            assertTrue(
+                script.contains(
+                    "exec /system/bin/app_process -Xusejit:false -Xms2m -Xmx48m /system/bin " +
+                        "com.stormpanda.betterdualscreenassistant.privileged.PrivilegedHelperMain"
+                )
+            )
         } finally {
             PServerClient.permissionStatusOverride = null
         }
