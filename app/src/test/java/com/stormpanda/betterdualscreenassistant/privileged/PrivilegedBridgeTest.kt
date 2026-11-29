@@ -35,6 +35,7 @@ class PrivilegedBridgeTest {
 
     @After
     fun tearDown() {
+        PrivilegedBridge.resetForTesting()
         setHelperBinder(null)
         setPServerCachedBinder(null)
     }
@@ -755,15 +756,36 @@ class PrivilegedBridgeTest {
     fun `ensureStarted launches PrivilegedHelperMain with lean ART flags`() {
         PrivilegedBridge.resetForTesting()
         setPServerCachedBinder(createFakePServerBinder())
-        PrivilegedBridge.ensureStarted(context)
-        val deadline = System.currentTimeMillis() + 2_000L
-        while (System.currentTimeMillis() < deadline &&
-            pServerCommands.none { it.contains("PrivilegedHelperMain") }
-        ) {
-            Thread.sleep(15L)
+        PServerClient.permissionStatusOverride = { _, _ ->
+            PServerClient.PermissionStatus(
+                canDrawOverlays = true,
+                canWriteSettings = true,
+                hasUsageStatsAppOp = true,
+                grantedRuntimePermissions = setOf(
+                    android.Manifest.permission.WRITE_SECURE_SETTINGS,
+                    android.Manifest.permission.PACKAGE_USAGE_STATS,
+                    android.Manifest.permission.POST_NOTIFICATIONS,
+                    android.Manifest.permission.BLUETOOTH_CONNECT
+                ),
+                ignoringBatteryOptimizations = true
+            )
         }
-        val spawnCmd = pServerCommands.firstOrNull { it.contains("PrivilegedHelperMain") }
-        assertTrue("Expected app_process spawn command, got $pServerCommands", spawnCmd != null)
-        assertTrue(spawnCmd!!.contains("/system/bin/app_process -Xusejit:false -Xms2m -Xmx48m /system/bin"))
+        val spawningField = PrivilegedBridge::class.java
+            .getDeclaredField("isSpawning").apply { isAccessible = true }
+        val spawningFlag = spawningField.get(PrivilegedBridge) as java.util.concurrent.atomic.AtomicBoolean
+        try {
+            PrivilegedBridge.ensureStarted(context)
+            val deadline = System.currentTimeMillis() + 2_000L
+            while (System.currentTimeMillis() < deadline &&
+                (spawningFlag.get() || pServerCommands.none { it.contains("PrivilegedHelperMain") })
+            ) {
+                Thread.sleep(15L)
+            }
+            val spawnCmd = pServerCommands.firstOrNull { it.contains("PrivilegedHelperMain") }
+            assertTrue("Expected app_process spawn command, got $pServerCommands", spawnCmd != null)
+            assertTrue(spawnCmd!!.contains("/system/bin/app_process -Xusejit:false -Xms2m -Xmx48m /system/bin"))
+        } finally {
+            PServerClient.permissionStatusOverride = null
+        }
     }
 }

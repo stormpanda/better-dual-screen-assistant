@@ -42,7 +42,9 @@ import com.stormpanda.betterdualscreenassistant.ui.theme.resolveTccPalette
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import java.util.concurrent.Executors
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
 
 data class ScreenRecordingState(
@@ -209,12 +211,21 @@ class SystemSettingsRepository(private val context: Context) {
     private val prefs = DirectBootPrefs.open(context, PREFS_NAME)
     private val bottomDisplayId: Int
         get() = DeviceProfile.current(context).bottomDisplayId
-    private val themeSyncExecutor = Executors.newSingleThreadExecutor { runnable ->
-        Thread(runnable, "BDSA-ThemeSync").apply { isDaemon = true }
-    }
-    private val castStateExecutor = Executors.newSingleThreadExecutor { runnable ->
-        Thread(runnable, "BDSA-CastState").apply { isDaemon = true }
-    }
+    private val themeSyncExecutor = newExpiringSingleThreadExecutor("BDSA-ThemeSync")
+    private val castStateExecutor = newExpiringSingleThreadExecutor("BDSA-CastState")
+
+    private fun newExpiringSingleThreadExecutor(threadName: String): ThreadPoolExecutor =
+        ThreadPoolExecutor(
+            1,
+            1,
+            30L,
+            TimeUnit.SECONDS,
+            LinkedBlockingQueue()
+        ) { runnable ->
+            Thread(runnable, threadName).apply { isDaemon = true }
+        }.apply {
+            allowCoreThreadTimeOut(true)
+        }
     private val castStateEpoch = java.util.concurrent.atomic.AtomicInteger(0)
 
     @Volatile

@@ -212,6 +212,9 @@ class ScreenOverlayManager(
     private var savedBottomBrightnessLinear: Float? = null
     private var topBrightnessRestoredForSleep: Boolean = false
     private var bottomBrightnessRestoredForSleep: Boolean = false
+    private val displayContextCache = mutableMapOf<Int, Context>()
+    private val windowManagerCache = mutableMapOf<Int, WindowManager>()
+    private var cachedLocaleTags: String = ""
     internal var trimHwuiMemoryOverride: ((Int) -> Unit)? = null
 
     internal fun trimUiMemory(level: Int = ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
@@ -253,6 +256,9 @@ class ScreenOverlayManager(
      */
     fun onLocaleChanged() {
         mainHandler.post {
+            displayContextCache.clear()
+            windowManagerCache.clear()
+            cachedLocaleTags = ""
             if (!isAssistantShowing) return@post
             val currentTab = activeTabState.value
             hideAssistantOverlay(immediate = true)
@@ -1219,15 +1225,35 @@ class ScreenOverlayManager(
         }
     }
 
+    private fun syncDisplayCachesWithLocale() {
+        val currentLocaleTags = context.resources.configuration.locales.toLanguageTags()
+        if (currentLocaleTags != cachedLocaleTags) {
+            displayContextCache.clear()
+            windowManagerCache.clear()
+            cachedLocaleTags = currentLocaleTags
+        }
+    }
+
     private fun getDisplayContext(displayId: Int): Context {
+        syncDisplayCachesWithLocale()
         val display = displayManager?.getDisplay(displayId)
             ?: displayManager?.getDisplay(TOP_DISPLAY_ID)
             ?: return context
-        return context.createDisplayContext(display)
+        val cached = displayContextCache[displayId]
+        if (cached != null && cached.display?.displayId == display.displayId) {
+            return cached
+        }
+        return context.createDisplayContext(display).also {
+            displayContextCache[displayId] = it
+        }
     }
 
     private fun getWindowManagerForDisplay(displayId: Int): WindowManager? {
-        return getDisplayContext(displayId).getSystemService(WindowManager::class.java)
+        syncDisplayCachesWithLocale()
+        windowManagerCache[displayId]?.let { return it }
+        return getDisplayContext(displayId).getSystemService(WindowManager::class.java)?.also {
+            windowManagerCache[displayId] = it
+        }
     }
 
     /**

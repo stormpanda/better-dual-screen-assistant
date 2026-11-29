@@ -526,4 +526,35 @@ class ScreenOverlayManagerTest {
         assertFalse(com.stormpanda.betterdualscreenassistant.plugin.PluginIconLoader.isCached("com.example.plugin", 1L, 123))
         assertEquals(listOf(android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN), trimmedLevels)
     }
+
+    @Test
+    fun `getDisplayContext and getWindowManagerForDisplay cache per display and invalidate on locale change`() {
+        val manager = ScreenOverlayManager(
+            context = context,
+            repository = mockRepository,
+            telemetryMonitor = mockTelemetryMonitor,
+            overviewProxyClient = mockOverviewProxyClient
+        )
+        val getDisplayContextMethod = ScreenOverlayManager::class.java
+            .getDeclaredMethod("getDisplayContext", Int::class.javaPrimitiveType)
+            .apply { isAccessible = true }
+        val getWindowManagerMethod = ScreenOverlayManager::class.java
+            .getDeclaredMethod("getWindowManagerForDisplay", Int::class.javaPrimitiveType)
+            .apply { isAccessible = true }
+
+        val ctx1 = getDisplayContextMethod.invoke(manager, 0) as Context
+        val ctx2 = getDisplayContextMethod.invoke(manager, 0) as Context
+        val wm1 = getWindowManagerMethod.invoke(manager, 0) as WindowManager
+        val wm2 = getWindowManagerMethod.invoke(manager, 0) as WindowManager
+        assertTrue(ctx1 === ctx2)
+        assertTrue(wm1 === wm2)
+
+        manager.onLocaleChanged()
+        ShadowLooper.idleMainLooper()
+
+        val ctxAfterLocale = getDisplayContextMethod.invoke(manager, 0) as Context
+        val wmAfterLocale = getWindowManagerMethod.invoke(manager, 0) as WindowManager
+        assertFalse(ctx1 === ctxAfterLocale)
+        assertFalse(wm1 === wmAfterLocale)
+    }
 }

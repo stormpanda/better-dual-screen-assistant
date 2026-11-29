@@ -1492,4 +1492,19 @@ class SystemSettingsRepositoryTest {
         repo.isDeviceInteractiveOverride = null
         repo.unregister()
     }
+
+    @Test
+    fun `themeSyncExecutor and castStateExecutor allow core thread timeout`() {
+        val repo = SystemSettingsRepository(context)
+        val themeExecutor = SystemSettingsRepository::class.java
+            .getDeclaredField("themeSyncExecutor").apply { isAccessible = true }
+            .get(repo) as java.util.concurrent.ThreadPoolExecutor
+        val castExecutor = SystemSettingsRepository::class.java
+            .getDeclaredField("castStateExecutor").apply { isAccessible = true }
+            .get(repo) as java.util.concurrent.ThreadPoolExecutor
+
+        assertTrue(themeExecutor.allowsCoreThreadTimeOut())
+        assertTrue(castExecutor.allowsCoreThreadTimeOut())
+        repo.unregister()
+    }
 }
