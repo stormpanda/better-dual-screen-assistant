@@ -21,7 +21,8 @@ enum class AppLanguage(
     SYSTEM(tag = null, nativeLabel = ""),
     ENGLISH(tag = "en", nativeLabel = "English"),
     TRADITIONAL_CHINESE(tag = "zh-TW", nativeLabel = "繁體中文 (台灣)"),
-    RUSSIAN(tag = "ru", nativeLabel = "Русский");
+    RUSSIAN(tag = "ru", nativeLabel = "Русский"),
+    KOREAN(tag = "ko", nativeLabel = "한국어");
 
     fun displayLabel(context: Context): String =
         if (this == SYSTEM) context.getString(R.string.language_system_default) else nativeLabel

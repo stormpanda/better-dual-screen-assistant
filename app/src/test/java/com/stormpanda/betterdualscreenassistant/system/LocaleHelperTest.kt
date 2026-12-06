@@ -78,17 +78,25 @@ class LocaleHelperTest {
     }
 
     @Test
+    fun `fromLocaleList resolves Korean tags to KOREAN`() {
+        assertEquals(AppLanguage.KOREAN, AppLanguage.fromLocaleList(LocaleList.forLanguageTags("ko")))
+        assertEquals(AppLanguage.KOREAN, AppLanguage.fromLocaleList(LocaleList.forLanguageTags("ko-KR")))
+    }
+
+    @Test
     fun `LocaleHelper delegates currentLanguage and applyLanguage to Android 13 LocaleManager`() {
         val mockLocaleManager = mockk<LocaleManager>(relaxed = true)
         val mockContext = mockk<Context>()
         every { mockContext.getSystemService(LocaleManager::class.java) } returns mockLocaleManager
         every { mockLocaleManager.applicationLocales } returnsMany listOf(
             LocaleList.forLanguageTags("zh-TW"),
-            LocaleList.forLanguageTags("ru")
+            LocaleList.forLanguageTags("ru"),
+            LocaleList.forLanguageTags("ko")
         )
 
         assertEquals(AppLanguage.TRADITIONAL_CHINESE, LocaleHelper.currentLanguage(mockContext))
         assertEquals(AppLanguage.RUSSIAN, LocaleHelper.currentLanguage(mockContext))
+        assertEquals(AppLanguage.KOREAN, LocaleHelper.currentLanguage(mockContext))
 
         LocaleHelper.applyLanguage(mockContext, AppLanguage.SYSTEM)
         verify(exactly = 1) {
@@ -108,6 +116,11 @@ class LocaleHelperTest {
         LocaleHelper.applyLanguage(mockContext, AppLanguage.RUSSIAN)
         verify(exactly = 1) {
             mockLocaleManager.applicationLocales = LocaleList.forLanguageTags("ru")
+        }
+
+        LocaleHelper.applyLanguage(mockContext, AppLanguage.KOREAN)
+        verify(exactly = 1) {
+            mockLocaleManager.applicationLocales = LocaleList.forLanguageTags("ko")
         }
     }
 }

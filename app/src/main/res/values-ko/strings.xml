@@ -1,0 +1,510 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- App Names -->
+    <string name="app_name">Better Dual Screen Assistant</string>
+    <string name="app_name_manager">Better Dual Screen Manager</string>
+
+    <!-- Language Settings -->
+    <string name="language_system_default">시스템 기본값</string>
+    <string name="settings_language">언어</string>
+    <string name="settings_language_desc">시스템 언어와 별개로 앱 언어 설정</string>
+
+    <!-- Foreground Service & Notifications -->
+    <string name="notification_channel_assistant_name">듀얼 화면 어시스턴트 서비스</string>
+    <string name="notification_channel_manager_name">듀얼 화면 매니저 서비스</string>
+    <string name="notification_channel_desc_ayn">듀얼 화면 오버레이와 AYN 버튼 대기</string>
+    <string name="notification_channel_desc_retroid">듀얼 화면 오버레이와 듀얼 화면 버튼 대기</string>
+    <string name="notification_ready_text_ayn">AYN 버튼 및 듀얼 화면 제어 준비 완료</string>
+    <string name="notification_ready_text_retroid">듀얼 화면 버튼 및 화면 제어 준비 완료</string>
+    <string name="notification_recording_top_text">위 화면 녹화 중 · 중지를 눌러 저장</string>
+    <string name="notification_recording_bottom_text">아래 화면 녹화 중 · 중지를 눌러 저장</string>
+    <string name="notification_recording_both_text">양쪽 화면 녹화 중 · 중지를 눌러 저장</string>
+    <string name="notification_action_stop_recording">녹화 중지</string>
+
+    <!-- Device Profiles -->
+    <string name="controller_standard_label_odin">Odin</string>
+    <string name="controller_standard_label_retro">레트로</string>
+    <string name="tip_content_text">아래 화면이 꺼져 있을 때 AYN 버튼을 누르면 다시 켜집니다.</string>
+    <string name="tip_content_text_retroid">아래 화면이 꺼져 있을 때 듀얼 화면 버튼을 누르거나 길게 누르면 다시 켜집니다.</string>
+
+    <!-- Overlay Screen Control, Sliders, Telemetry & Navigation -->
+    <string name="current_frame_rate_tip">현재 FPS</string>
+    <string name="frame_rate_mode_text">%1$dHz 모드</string>
+    <string name="dualscreen_asynchronous_display">듀얼 화면</string>
+    <string name="only_theupper_screen_displayed">위 화면만</string>
+    <string name="only_following_screen_displayed">아래 화면만</string>
+    <string name="swap_screens_mode_text">화면 바꾸기</string>
+    <string name="sliding_dual_screen">양쪽 화면</string>
+    <string name="sliding_main_screen">위 화면</string>
+    <string name="sliding_secondary_screen">아래 화면</string>
+    <string name="sliding_stick_led">스틱 LED</string>
+    <string name="navigation_screen_control_text">모드</string>
+    <string name="navigation_task_manage_text">작업</string>
+    <string name="navigation_system_set_text">설정</string>
+    <string name="navigation_edit_text">편집</string>
+    <string name="hardware_label_temp">온도</string>
+    <string name="hardware_label_fan">팬</string>
+    <string name="hardware_label_cpu">CPU</string>
+    <string name="hardware_label_gpu">GPU</string>
+    <string name="hardware_label_pwr">전력</string>
+    <string name="hardware_label_ram">RAM</string>
+    <string name="status_cd_bluetooth">블루투스</string>
+    <string name="status_cd_wifi">Wi-Fi</string>
+
+    <!-- Overlay Stock Quick Toggles & Dialogs -->
+    <string name="key_focus_mode_title_text">입력 포커스</string>
+    <string name="key_focus_mode_touch_switchable">자동 전환</string>
+    <string name="key_focus_mode_lock_on_upper_screen">위 화면 고정</string>
+    <string name="key_focus_mode_lock_on_lower_screen">아래 화면 고정</string>
+    <string name="text_performance_mode_title">성능 모드</string>
+    <string name="text_performance_mode_normal">표준</string>
+    <string name="text_performance_mode_performance">성능</string>
+    <string name="text_performance_mode_height_performance">고성능</string>
+    <string name="text_fan_control_title">팬 제어</string>
+    <string name="text_fan_control_off">끄기</string>
+    <string name="text_fan_control_low_speed">저소음</string>
+    <string name="text_fan_control_smart">스마트</string>
+    <string name="text_fan_control_medium_speed">스포츠</string>
+    <string name="text_fan_control_custom">사용자 지정</string>
+    <string name="text_handle_style_title">컨트롤러 배열</string>
+    <string name="fan_option_xbox_style">Xbox 배열</string>
+    <string name="fan_option_odin_style">기본 배열</string>
+    <string name="fan_option_retro_style">레트로 배열</string>
+    <string name="fan_option_disable">사용 안 함</string>
+    <string name="text_clear_memory_title">메모리 정리</string>
+    <string name="text_charging_separation_title">충전 분리</string>
+    <string name="text_vibration_open_title">진동</string>
+    <string name="text_led_lights_open_title">LED 조명</string>
+    <string name="force_landscape_mode_text">가로 화면 고정</string>
+    <string name="text_theme_mode_title">테마</string>
+    <string name="text_system_theme">시스템 테마</string>
+    <string name="text_light_theme">라이트 테마</string>
+    <string name="text_dark_theme">다크 테마</string>
+    <string name="tip_title_text">안내</string>
+    <string name="tip_dialog_cb_text_no_more_tip">다시 보지 않기</string>
+    <string name="cancel">취소</string>
+    <string name="confirm">확인</string>
+
+    <!-- Overlay Extended Quick Toggle Labels & Dialogs -->
+    <string name="qs_label_screen_cast_casting">전송 중</string>
+    <string name="qs_label_screen_cast_connecting">연결 중…</string>
+    <string name="qs_label_touch_locked">터치 잠김</string>
+    <string name="qs_label_screenshot_top">캡처: 위</string>
+    <string name="qs_label_screenshot_bottom">캡처: 아래</string>
+    <string name="qs_label_screenshot_both">캡처: 양쪽</string>
+    <string name="qs_label_screen_record_stop">중지 (%1$s)</string>
+    <string name="qs_label_trigger_analog">트리거: 아날로그</string>
+    <string name="qs_label_trigger_digital">트리거: 디지털</string>
+    <string name="qs_label_trigger_both">트리거: 둘 다</string>
+    <string name="dialog_theme_stock_format">%1$s (기본)</string>
+    <string name="dialog_theme_sync_format">%1$s (%2$s)</string>
+    <string name="dialog_trigger_mode_title">L2 / R2 트리거 모드</string>
+    <string name="dialog_trigger_mode_both">둘 다 (아날로그 + 디지털)</string>
+    <string name="dialog_trigger_mode_analog">아날로그만</string>
+    <string name="dialog_trigger_mode_digital">디지털만</string>
+    <string name="dialog_screenshot_title">스크린샷 찍기</string>
+    <string name="dialog_screen_target_top">위 화면</string>
+    <string name="dialog_screen_target_bottom">아래 화면</string>
+    <string name="dialog_screen_target_both">양쪽 화면</string>
+    <string name="dialog_screenshot_combine_both">양쪽 화면 합치기</string>
+    <string name="dialog_screenshot_set_as_default">기본값으로 설정</string>
+    <string name="dialog_screen_record_title">화면 녹화</string>
+    <string name="dialog_screen_record_internal_audio">게임 내부 소리</string>
+    <string name="dialog_screen_record_microphone">마이크</string>
+    <string name="dialog_screen_record_frame_rate">프레임 레이트</string>
+    <string name="dialog_screen_record_fps_option">%1$d FPS</string>
+    <string name="dialog_theme_inject_os_colors">시스템에 테마 색상 적용</string>
+    <string name="dialog_fan_speed_cd">팬 속도</string>
+
+    <!-- Overlay Toasts -->
+    <plurals name="toast_clean_process_result">
+        <item quantity="other">프로세스 %1$d개 정리 완료 · 남은 메모리 %2$s</item>
+    </plurals>
+    <string name="toast_clean_process_successful">정리 완료</string>
+    <plurals name="toast_cleared_recent_apps">
+        <item quantity="other">최근 앱 %1$d개를 닫았습니다</item>
+    </plurals>
+    <string name="toast_cleared_recent_apps_zero">최근 앱을 모두 닫았습니다</string>
+    <string name="toast_clear_recent_apps_failed">최근 앱을 닫지 못했습니다</string>
+    <string name="toast_swapped_screens">위아래 화면의 앱을 바꿨습니다</string>
+    <string name="toast_swap_screens_none">바꿀 수 있는 실행 중인 앱이 없습니다</string>
+    <string name="toast_touch_lock_enabled_assistant">아래 화면 터치 잠김 (어시스턴트를 열면 해제)</string>
+    <string name="toast_touch_lock_enabled_manager">아래 화면 터치 잠김 (매니저를 열면 해제)</string>
+    <string name="toast_touch_lock_disabled">아래 화면 터치 잠금 해제됨</string>
+    <string name="toast_screenshot_top_saved">위 화면 스크린샷을 Pictures/Screenshots에 저장했습니다</string>
+    <string name="toast_screenshot_bottom_saved">아래 화면 스크린샷을 Pictures/Screenshots에 저장했습니다</string>
+    <string name="toast_screenshot_both_saved">양쪽 화면 스크린샷을 Pictures/Screenshots에 저장했습니다</string>
+    <string name="toast_screenshot_top_failed">위 화면 스크린샷을 찍지 못했습니다</string>
+    <string name="toast_screenshot_bottom_failed">아래 화면 스크린샷을 찍지 못했습니다</string>
+    <string name="toast_screenshot_both_failed">양쪽 화면 스크린샷을 찍지 못했습니다</string>
+    <string name="toast_recording_low_storage_start">저장 공간 부족(250MB 미만)으로 녹화를 시작할 수 없습니다</string>
+    <string name="toast_recording_start_failed">화면 녹화를 시작하지 못했습니다</string>
+    <string name="toast_recording_saved_to_movies">녹화 영상을 Movies/ScreenRecordings에 저장했습니다</string>
+    <string name="toast_recording_saved_low_storage">녹화 저장됨 (저장 공간 부족으로 중지)</string>
+    <string name="toast_recording_stopped">화면 녹화를 중지했습니다</string>
+    <string name="toast_cast_settings_unavailable">이 기기에서는 화면 전송 설정을 열 수 없습니다</string>
+    <string name="toast_cast_choose_on_top">위 화면에서 전송할 기기를 선택하세요</string>
+    <string name="toast_screen_cast_disconnect_failed">화면 전송 연결을 끊지 못했습니다</string>
+    <string name="toast_screen_cast_disconnected_device">%1$s 연결을 끊었습니다</string>
+    <string name="toast_screen_cast_disconnected">화면 전송 연결을 끊었습니다</string>
+    <string name="toast_clustertune_not_installed">ClusterTune이 설치되지 않았습니다</string>
+    <string name="toast_clustertune_top_screen_off">위 화면이 꺼져 있습니다. 듀얼 화면이나 위 화면으로 먼저 전환하세요</string>
+    <string name="toast_clustertune_overlay_permission_denied">ClusterTune에서 \'다른 앱 위에 표시\' 권한을 먼저 허용하세요</string>
+    <string name="toast_clustertune_open_failed">ClusterTune을 열지 못했습니다</string>
+
+    <!-- Quick Setting Categories & Tiles Metadata -->
+    <string name="qs_cat_stock_title">%1$s 기본 토글</string>
+    <string name="qs_cat_stock_desc">%1$s 기본 듀얼 화면 어시스턴트의 빠른 설정 (기본 켜짐)</string>
+    <string name="qs_cat_android_system_title">안드로이드 시스템 토글</string>
+    <string name="qs_cat_android_system_desc">안드로이드 무선·알림·화면 제어 (기본 꺼짐)</string>
+    <string name="qs_cat_tools_title">도구</string>
+    <string name="qs_cat_tools_desc">듀얼 화면 멀티태스킹 및 %1$s 하드웨어 도구 (기본 꺼짐)</string>
+
+    <string name="qs_tile_focus_lock_title">입력 포커스 고정</string>
+    <string name="qs_tile_focus_lock_desc">게임패드 입력 화면 선택 (위 화면/아래 화면/자동 전환)</string>
+    <string name="qs_tile_performance_mode_title">성능 모드</string>
+    <string name="qs_tile_performance_mode_desc">표준·성능·고성능 프로필 전환</string>
+    <string name="qs_tile_fan_control_title">팬 제어</string>
+    <string name="qs_tile_fan_control_desc">팬 모드 선택 또는 팬 속도 직접 설정</string>
+    <string name="qs_tile_clear_memory_title">메모리 정리</string>
+    <string name="qs_tile_clear_memory_desc">백그라운드 프로세스를 정리해 RAM 확보</string>
+    <string name="qs_tile_controller_style_title">컨트롤러 배열</string>
+    <string name="qs_tile_controller_style_desc">버튼 배열 전환 (Xbox/%1$s/사용 안 함)</string>
+    <string name="qs_tile_charging_separation_title">충전 분리</string>
+    <string name="qs_tile_charging_separation_desc">배터리 충전 없이 USB-C 전원으로 바로 구동</string>
+    <string name="qs_tile_vibration_title">진동</string>
+    <string name="qs_tile_vibration_desc">시스템 진동 및 햅틱 켜기/끄기</string>
+    <string name="qs_tile_ambient_light_title">LED 조명</string>
+    <string name="qs_tile_ambient_light_desc">스틱·측면 RGB 조명 켜기/끄기</string>
+    <string name="qs_tile_force_landscape_title">가로 화면 고정</string>
+    <string name="qs_tile_force_landscape_desc">아래 화면 앱을 가로 방향으로 강제 표시</string>
+    <string name="qs_tile_theme_mode_title">테마</string>
+    <string name="qs_tile_theme_mode_desc">어시스턴트 오버레이 및 시스템 테마 색상 변경</string>
+    <string name="qs_tile_theme_mode_desc_manager">매니저 오버레이 및 시스템 테마 색상 변경</string>
+    <string name="qs_tile_wifi_title">Wi-Fi</string>
+    <string name="qs_tile_wifi_desc">Wi-Fi 켜기/끄기</string>
+    <string name="qs_tile_bluetooth_title">블루투스</string>
+    <string name="qs_tile_bluetooth_desc">블루투스 켜기/끄기</string>
+    <string name="qs_tile_dnd_title">방해 금지</string>
+    <string name="qs_tile_dnd_desc">게임 중 알림과 소리 끄기</string>
+    <string name="qs_tile_airplane_mode_title">비행기 모드</string>
+    <string name="qs_tile_airplane_mode_desc">모든 무선 통신을 꺼서 배터리 절약</string>
+    <string name="qs_tile_screen_cast_title">화면 전송</string>
+    <string name="qs_tile_screen_cast_desc">크롬캐스트/미라캐스트로 화면 전송 또는 연결 끊기</string>
+    <string name="qs_tile_touch_lock_title">터치 잠금</string>
+    <string name="qs_tile_touch_lock_desc">아래 화면은 켜 둔 채 터치만 차단</string>
+    <string name="qs_tile_screenshot_title">스크린샷</string>
+    <string name="qs_tile_screenshot_desc">위/아래/양쪽 화면 캡처</string>
+    <string name="qs_tile_screen_record_title">화면 녹화</string>
+    <string name="qs_tile_screen_record_desc">위/아래/양쪽 화면을 소리와 함께 녹화</string>
+    <string name="qs_tile_trigger_mode_title">트리거 모드</string>
+    <string name="qs_tile_trigger_mode_desc">L2/R2 입력 방식 전환 (아날로그/디지털/둘 다)</string>
+    <string name="qs_tile_charge_limit_80_title" formatted="false">80% 충전 제한</string>
+    <string name="qs_tile_charge_limit_80_desc" formatted="false">배터리 수명을 위해 80%까지만 충전</string>
+    <string name="qs_tile_gamepad_mouse_mode_title">마우스 모드</string>
+    <string name="qs_tile_gamepad_mouse_mode_desc">게임패드로 마우스 커서 조작 켜기/끄기</string>
+    <string name="qs_tile_key_mapper_title">키 매핑</string>
+    <string name="qs_tile_key_mapper_desc">%1$s 화면 키 매핑(Key Adapter) 켜기/끄기</string>
+    <string name="qs_tile_keep_screen_on_title">화면 꺼짐 방지</string>
+    <string name="qs_tile_keep_screen_on_desc">조작이 없어도 화면 켜짐 유지</string>
+    <string name="qs_tile_prevent_accidental_home_title">홈 버튼 잠금</string>
+    <string name="qs_tile_prevent_accidental_home_desc">게임 중 홈 버튼 오작동 방지</string>
+    <string name="qs_tile_clear_all_tasks_title">최근 앱 정리</string>
+    <string name="qs_tile_clear_all_tasks_desc">백그라운드 서비스는 유지하고 최근 앱만 모두 닫기</string>
+    <string name="qs_tile_cluster_tune_desc">위 화면에 ClusterTune 프로필 선택 창 열기</string>
+
+    <!-- Themes & UI Look -->
+    <string name="ui_look_auto">자동</string>
+    <string name="ui_look_auto_with_native">자동 (%1$s)</string>
+    <string name="ui_look_ayn_smooth">AYN 스무스</string>
+    <string name="ui_look_ayn_short">AYN</string>
+    <string name="ui_look_retroid_pixel">Retroid 픽셀</string>
+    <string name="ui_look_retroid_short">Retroid</string>
+
+    <string name="theme_stock_system">시스템 설정 따르기 (기본)</string>
+    <string name="theme_stock_system_short">시스템 따르기</string>
+    <string name="theme_stock_light">라이트 (기본)</string>
+    <string name="theme_stock_light_short">라이트</string>
+    <string name="theme_stock_dark">다크 (기본)</string>
+    <string name="theme_stock_dark_short">다크</string>
+    <string name="theme_sync_megingiard">Megingiard와 동기화</string>
+    <string name="theme_sync_megingiard_short">Megingiard 동기화</string>
+    <string name="theme_megingiard_dark">다크</string>
+    <string name="theme_megingiard_dark_oled">다크 OLED</string>
+    <string name="theme_norse_forest">Norse Forest</string>
+    <string name="theme_mjolnir_steel">Mjölnir Steel</string>
+    <string name="theme_mjolnir_short">Mjölnir</string>
+    <string name="theme_valhalla_sunset">Valhalla Sunset</string>
+    <string name="theme_valhalla_short">Valhalla</string>
+    <string name="theme_aurora_borealis">Aurora Borealis</string>
+    <string name="theme_aurora_short">Aurora</string>
+    <string name="theme_retro_phosphor">Retro Phosphor</string>
+    <string name="theme_royal_asgard">Royal Asgard</string>
+    <string name="theme_niflheim_dusk">Niflheim Dusk</string>
+    <string name="theme_niflheim_short">Niflheim</string>
+    <string name="theme_source_stock">기본 테마</string>
+    <string name="theme_source_sync_megingiard">Megingiard와 동기화</string>
+    <string name="theme_source_custom_palette">커스텀 팔레트</string>
+
+    <!-- Companion Settings Categories & Sub-pages -->
+    <string name="settings_cat_general">일반</string>
+    <string name="settings_cat_quick_toggles">빠른 설정</string>
+    <string name="settings_cat_appearance">디자인</string>
+    <string name="settings_cat_updates">업데이트</string>
+    <string name="settings_cat_diagnostics">진단</string>
+    <string name="settings_subpage_custom_color">커스텀 색상</string>
+    <string name="settings_subpage_enable_disable">켜기 / 끄기</string>
+    <string name="settings_subpage_licenses">라이선스 및 고지 사항</string>
+    <string name="settings_subpage_license_app">앱 라이선스</string>
+    <string name="settings_subpage_license_androidx">AndroidX &amp; Compose</string>
+    <string name="settings_subpage_license_kotlin">Kotlin &amp; Coroutines</string>
+
+    <!-- Companion Settings: General -->
+    <string name="settings_replace_stock_title">기본 어시스턴트 대체</string>
+    <string name="settings_replace_stock_desc_active_ayn">기본 듀얼 화면 어시스턴트 정지됨 · AYN 버튼으로 %1$s 열기</string>
+    <string name="settings_replace_stock_desc_active_retroid">기본 듀얼 화면 어시스턴트 정지됨 · 듀얼 화면 버튼으로 %1$s 열기</string>
+    <string name="settings_replace_stock_desc_inactive_ayn">기본 듀얼 화면 어시스턴트 사용 중 · 켜면 AYN 버튼으로 이 앱 열기</string>
+    <string name="settings_replace_stock_desc_inactive_retroid">기본 듀얼 화면 어시스턴트 사용 중 · 켜면 듀얼 화면 버튼으로 이 앱 열기</string>
+    <string name="settings_accurate_game_fps_title">정확한 게임 FPS</string>
+    <string name="settings_accurate_game_fps_desc">SurfaceFlinger 전체 갱신 횟수 대신 실행 중인 게임·앱의 실제 FPS 측정</string>
+    <string name="settings_cpu_max_speed_mode_title">CPU 최대 클럭 표시</string>
+    <string name="settings_cpu_max_speed_mode_desc">칩의 하드웨어 최대 클럭(AYN Thor 방식) 또는 현재 성능 모드 상한(Retroid Duo 방식) 표시</string>
+    <string name="settings_cpu_max_speed_perf_limit">성능 모드 상한</string>
+    <string name="settings_cpu_max_speed_hardware_max">하드웨어 최대</string>
+    <string name="settings_temp_unit_title">온도 단위</string>
+    <string name="settings_temp_unit_desc">오버레이 CPU 온도를 섭씨(°C)/화씨(°F)로 표시 (온도 카드를 눌러도 전환)</string>
+    <string name="settings_temp_unit_celsius">섭씨 (°C)</string>
+    <string name="settings_temp_unit_fahrenheit">화씨 (°F)</string>
+    <string name="settings_screenshot_display_title">스크린샷 화면</string>
+    <string name="settings_screenshot_display_desc">스크린샷 토글로 바로 찍을 화면 또는 매번 묻기 (토글을 길게 누르면 언제든 선택)</string>
+    <string name="settings_screenshot_ask_every_time">매번 묻기</string>
+    <string name="settings_screenshot_top">위 화면</string>
+    <string name="settings_screenshot_bottom">아래 화면</string>
+    <string name="settings_screenshot_both">양쪽 화면</string>
+    <string name="settings_screenshot_combine_both_title">듀얼 화면 통합 스크린샷</string>
+    <string name="settings_screenshot_combine_both_desc">양쪽 화면을 캡처할 때 파일 두 개 대신 위아래로 합친 이미지 한 장으로 저장</string>
+    <string name="settings_show_edit_button_title">오버레이 편집 버튼 표시</string>
+    <string name="settings_show_edit_button_desc">하단 바에 편집 버튼 표시 (오버레이를 띄운 채 위 화면에서 설정 열기)</string>
+    <string name="settings_show_tasks_button_title">오버레이 작업 버튼 표시</string>
+    <string name="settings_show_tasks_button_desc">하단 바에 작업 버튼 표시 (아래 화면에서 최근 앱 열기)</string>
+    <string name="settings_remember_last_tab_title">마지막 탭 기억</string>
+    <string name="settings_remember_last_tab_desc_assistant">어시스턴트를 다시 열 때 마지막 탭(모드/설정) 유지</string>
+    <string name="settings_remember_last_tab_desc_manager">매니저를 다시 열 때 마지막 탭(모드/설정) 유지</string>
+    <string name="settings_remember_last_qs_page_title">마지막 빠른 설정 페이지 기억</string>
+    <string name="settings_remember_last_qs_page_desc_assistant">탭을 바꾸거나 어시스턴트를 다시 열어도 마지막 빠른 설정 페이지 유지</string>
+    <string name="settings_remember_last_qs_page_desc_manager">탭을 바꾸거나 매니저를 다시 열어도 마지막 빠른 설정 페이지 유지</string>
+    <string name="settings_show_swap_screens_title">화면 바꾸기 버튼 표시</string>
+    <string name="settings_show_swap_screens_desc">모드 탭에 위아래 화면의 앱을 맞바꾸는 4번째 버튼 표시</string>
+    <string name="settings_show_led_slider_title">스틱 LED 밝기 슬라이더 표시</string>
+    <string name="settings_show_led_slider_desc">모드 탭에 스틱·주변 LED 밝기 슬라이더 추가</string>
+    <string name="settings_confirm_close_bottom_title">아래 화면 끄기 전 확인</string>
+    <string name="settings_confirm_close_bottom_desc">아래 화면을 끄기 전에 다시 켜는 방법 안내</string>
+    <string name="settings_promote_manager_title">수고했어, 어시스턴트! 승진이야!</string>
+    <string name="settings_promote_manager_desc_promoted">Better Dual Screen Manager로 승진 완료 (끄면 강등)</string>
+    <string name="settings_promote_manager_desc_unpromoted">앱을 Better Dual Screen Manager로 승진</string>
+    <string name="settings_toast_promoted">승진 축하합니다!</string>
+    <string name="settings_toast_demoted">다시 어시스턴트로 복귀했습니다.</string>
+    <string name="settings_licenses_title">라이선스 및 서드파티 고지</string>
+    <string name="settings_licenses_desc">앱 라이선스 및 포함된 서드파티 글꼴·라이브러리 정보</string>
+    <string name="settings_action_view">보기</string>
+
+    <!-- Companion Settings: Quick Toggles -->
+    <string name="settings_qs_layout_title">빠른 설정 배치</string>
+    <string name="settings_qs_reorder_idle">A를 누른 뒤 방향키로 순서 변경, 또는 타일을 터치하고 옮길 칸을 터치</string>
+    <string name="settings_qs_reorder_moving">\"%1$s\" 이동 중 — 방향키로 위치 조정, A/B로 내려놓기</string>
+    <string name="settings_qs_reorder_selected">%1$d번 \"%2$s\" 선택 — A로 잡아서 이동, B로 나가기</string>
+    <string name="settings_qs_reorder_fallback">방향키로 토글 선택, A로 잡아서 이동, B로 나가기</string>
+    <string name="settings_qs_pill_moving">%1$d번 이동 중</string>
+    <string name="settings_qs_pill_slot">%1$d번 칸</string>
+    <string name="settings_qs_pill_reorder">순서 변경</string>
+    <string name="settings_qs_enable_disable_title">토글 켜기/끄기</string>
+    <string name="settings_qs_enable_disable_desc">%1$s, 안드로이드 시스템 토글, 도구 설정</string>
+    <plurals name="settings_qs_active_count_pill">
+        <item quantity="other">%1$d / %2$d 사용 중</item>
+    </plurals>
+    <string name="settings_qs_reset_title">빠른 설정 초기화</string>
+    <string name="settings_qs_reset_confirm_title">기본값으로 되돌릴까요?</string>
+    <string name="settings_qs_reset_desc_modified">토글 순서와 표시 여부를 기본값으로 복원</string>
+    <string name="settings_qs_reset_desc_default">모든 토글이 기본 순서·표시 상태입니다</string>
+    <string name="settings_qs_reset_confirm_desc">A를 한 번 더 누르면 초기화, B를 누르면 취소</string>
+    <string name="settings_action_reset">초기화</string>
+    <string name="settings_action_confirm_reset">초기화 확인</string>
+    <plurals name="settings_qs_visibility_header">
+        <item quantity="other">토글 표시 (%2$d개 중 %1$d개 사용 중)</item>
+    </plurals>
+    <string name="settings_qs_visibility_desc">%1$s은(는) 기본 켜짐, 안드로이드 시스템 토글과 도구는 기본 꺼짐. 토글은 최소 1개 켜져 있어야 합니다.</string>
+    <string name="settings_qs_category_count_header">%1$s (%2$d / %3$d)</string>
+    <string name="settings_qs_min_one_required">%1$s (최소 1개는 켜져 있어야 함)</string>
+
+    <!-- Companion Settings: Appearance -->
+    <string name="settings_theme_source_title">테마 종류</string>
+    <string name="settings_theme_source_desc_with_sync">기본 테마, Megingiard 실시간 동기화, 커스텀 팔레트 중 선택</string>
+    <string name="settings_theme_source_desc_no_sync">기본 테마 또는 커스텀 팔레트 선택</string>
+    <string name="settings_stock_theme_title">기본 테마 모드</string>
+    <string name="settings_stock_theme_desc">%1$s 기본 듀얼 화면 어시스턴트 스타일 선택</string>
+    <string name="settings_megingiard_sync_title">Megingiard 테마 실시간 동기화</string>
+    <string name="settings_megingiard_sync_desc">Megingiard와 동기화됨 (%1$s)</string>
+    <string name="settings_megingiard_sync_pill">동기화됨</string>
+    <string name="settings_custom_palette_title">커스텀 팔레트</string>
+    <string name="settings_custom_palette_desc_assistant">런처와 어시스턴트 오버레이 색 구성</string>
+    <string name="settings_custom_palette_desc_manager">런처와 매니저 오버레이 색 구성</string>
+    <string name="settings_accent_color_title">강조 색상</string>
+    <string name="settings_accent_color_desc">%1$s 강조 색상 선택</string>
+    <string name="settings_custom_color_title">커스텀 색상</string>
+    <string name="settings_custom_color_desc">색상·채도·밝기를 조절해 강조 색상 만들기</string>
+    <string name="settings_ui_look_title">오버레이 스타일</string>
+    <string name="settings_ui_look_desc">모든 테마에 부드러운 AYN 스타일 또는 도트 Retroid 스타일 적용</string>
+    <string name="settings_retroid_readability_title">Retroid 가독성 개선</string>
+    <string name="settings_retroid_readability_desc">Retroid 스타일에서 타일·슬라이더·상태 표시·대화상자의 픽셀 글꼴 확대</string>
+    <string name="settings_inject_os_theme_title">시스템에 테마 색상 적용</string>
+    <string name="settings_inject_os_theme_desc">현재 테마 색상을 안드로이드 시스템 UI와 설정 앱에 적용 (theme_customization_overlay_packages)</string>
+
+    <!-- Companion Settings: Custom Color Sub-page -->
+    <string name="settings_color_hue_title">색상</string>
+    <string name="settings_color_hue_desc">색상환의 기준 색 각도</string>
+    <string name="settings_color_saturation_title">채도</string>
+    <string name="settings_color_saturation_desc">회색부터 선명한 원색까지 색의 진하기</string>
+    <string name="settings_color_brightness_title">밝기</string>
+    <string name="settings_color_brightness_desc">강조 색상 밝기</string>
+    <string name="settings_color_undo_title">색상 변경 되돌리기</string>
+    <string name="settings_color_undo_desc_changed">%1$s → %2$s(으)로 되돌리기</string>
+    <string name="settings_color_undo_desc_unchanged">저장하지 않은 변경 없음 (%1$s)</string>
+    <string name="settings_color_action_undo">되돌리기</string>
+    <string name="settings_color_save_title">색상 저장</string>
+    <string name="settings_color_save_desc">%1$s을(를) 강조 색상으로 적용</string>
+
+    <!-- Companion Settings: Licenses & Notices -->
+    <string name="licenses_section_app">앱 라이선스</string>
+    <string name="licenses_app_desc">© 2026 Maik Thomalla / Stormpanda • 소스 공개형 독점 라이선스 (개인·비상업적 사용은 무료 — 오픈소스 아님)</string>
+    <string name="licenses_app_pill">Source-Available v1.1</string>
+    <string name="licenses_section_fonts">서드파티 오픈소스 글꼴</string>
+    <string name="licenses_fusion_pixel_title">Fusion Pixel 12px Monospaced</string>
+    <string name="licenses_fusion_pixel_desc">© 2022 TakWolf • 키릴 문자를 추가한 픽셀 UI 라벨 글꼴 (res/font/tcc_pixel_label.ttf)</string>
+    <string name="licenses_dosiyagi_title">DOSIyagiBoldface</string>
+    <string name="licenses_dosiyagi_desc">© 2022 Damheo Lee • 픽셀 수치 표시용 글꼴 (res/font/tcc_pixel_display.ttf)</string>
+    <string name="licenses_dosiyagi_action">MIT (글꼴만)</string>
+    <string name="licenses_section_libraries">서드파티 오픈소스 라이브러리</string>
+    <string name="licenses_androidx_title">AndroidX &amp; Jetpack Compose</string>
+    <string name="licenses_androidx_desc">© The Android Open Source Project • Android Jetpack 및 Compose UI 런타임 (androidx.*)</string>
+    <string name="licenses_kotlin_title">Kotlin 표준 라이브러리 &amp; Coroutines</string>
+    <string name="licenses_kotlin_desc">© 2010–2025 JetBrains s.r.o. 및 기여자 • Kotlin 런타임 및 코루틴 (org.jetbrains.*)</string>
+    <string name="licenses_detail_app_title">Better Dual Screen Assistant 소스 공개 라이선스 v1.1</string>
+    <string name="licenses_detail_app_scope">Better Dual Screen Assistant 소스 코드와 APK 빌드에 적용 (개인·비상업적 사용은 무료).</string>
+    <string name="licenses_detail_fusion_pixel_title">Fusion Pixel 12px Monospaced — SIL Open Font License 1.1</string>
+    <string name="licenses_detail_fusion_pixel_scope">글꼴 라이선스 범위 — Fusion Pixel 한정: TakWolf의 res/font/tcc_pixel_label.ttf에만 적용 (수정 사항: 키릴 문자 추가, OFL 예약 이름 조항에 따라 글꼴 이름 변경).</string>
+    <string name="licenses_detail_dosiyagi_title">DOSIyagiBoldface — MIT License (글꼴 파일만)</string>
+    <string name="licenses_detail_dosiyagi_scope">글꼴 라이선스 범위 — DOSIyagiBoldface 한정: Damheo Lee의 res/font/tcc_pixel_display.ttf에만 적용되며 Better Dual Screen Assistant에는 적용되지 않음.</string>
+    <string name="licenses_detail_androidx_title">AndroidX &amp; Jetpack Compose — Apache License 2.0</string>
+    <string name="licenses_detail_androidx_scope">수정하지 않은 Android Jetpack 및 Jetpack Compose 런타임 라이브러리(androidx.*)에만 적용.</string>
+    <string name="licenses_detail_kotlin_title">Kotlin 표준 라이브러리 &amp; Coroutines — Apache License 2.0</string>
+    <string name="licenses_detail_kotlin_scope">수정하지 않은 Kotlin 표준 라이브러리 및 Kotlinx Coroutines 런타임 라이브러리(org.jetbrains.*)에만 적용.</string>
+    <string name="licenses_detail_default_title">라이선스 고지</string>
+    <string name="licenses_link_open">열기 ↗</string>
+    <string name="licenses_link_focused">A • %1$s</string>
+
+    <!-- Companion Settings: Diagnostics (Debug) -->
+    <string name="diag_privileged_helper_title">권한 헬퍼 (UID 0)</string>
+    <string name="diag_privileged_helper_desc">메모리 상주 root Binder 데몬 (화면 끄기, 밝기, 앱 제거 시 복구)</string>
+    <string name="diag_status_connected">연결됨</string>
+    <string name="diag_status_disconnected">연결 끊김</string>
+    <string name="diag_pserver_title">PServerBinder root 서비스</string>
+    <string name="diag_pserver_desc">ServiceManager에 등록된 %1$s 펌웨어 root 명령 실행 서비스</string>
+    <string name="diag_status_available">사용 가능</string>
+    <string name="diag_status_unavailable">사용 불가</string>
+    <string name="diag_stock_process_title">기본 DualScreenAssistant 프로세스</string>
+    <string name="diag_stock_process_desc">%1$s 임시 정지 (SIGSTOP)</string>
+    <string name="diag_status_suppressed">일시 정지됨</string>
+    <string name="diag_status_active">동작 중</string>
+    <string name="diag_megingiard_title">Megingiard 테마 제공자</string>
+    <string name="diag_megingiard_desc">Megingiard 테마 제공자에 연결됨 (%1$s)</string>
+    <string name="diag_status_detected">감지됨</string>
+    <string name="diag_reconnect_title">권한 브리지 다시 연결</string>
+    <string name="diag_reconnect_desc">UID 0 헬퍼 재연결, 권한 재부여, 상태 새로고침</string>
+    <string name="diag_action_refreshing">새로고침 중…</string>
+    <string name="diag_action_reconnect">다시 연결</string>
+    <string name="diag_section_device_build">기기 및 빌드</string>
+    <string name="diag_topology_title">%1$s 디스플레이 구성</string>
+    <string name="diag_topology_desc" tools:ignore="PluralsCandidate">위 화면 (displayId = %1$d): 1920×1080 • 아래 화면 (displayId = %2$d): %3$d×%4$d (%5$d dpi)</string>
+    <string name="diag_app_version_title">앱 버전</string>
+    <string name="diag_font_credits_title">서드파티 글꼴 출처</string>
+    <string name="diag_font_credits_desc">Fusion Pixel © 2022 TakWolf (SIL OFL 1.1 — 글꼴만) • DOSIyagiBoldface © 2022 Damheo Lee (MIT License — 글꼴만)</string>
+
+    <!-- Common Gamepad and Dialog Strings (Megingiard shared/ui) -->
+    <string name="settings_close">닫기</string>
+    <string name="settings_support_app">앱 후원하기</string>
+    <string name="cd_drag_reorder">끌어서 순서 변경</string>
+    <string name="gamepad_action_save">저장</string>
+    <string name="gamepad_action_save_and_exit">저장 후 나가기</string>
+    <string name="gamepad_action_save_and_exit_desc">변경 사항 적용 및 저장</string>
+    <string name="gamepad_action_discard_and_exit">취소 후 나가기</string>
+    <string name="gamepad_action_discard_and_exit_desc">변경 사항을 버리고 나가기</string>
+    <string name="gamepad_action_discard">버리기</string>
+    <string name="gamepad_action_confirm">확인</string>
+    <string name="gamepad_action_delete">삭제</string>
+    <string name="gamepad_action_move">이동</string>
+    <string name="gamepad_action_moving">이동 중</string>
+    <string name="gamepad_previous">이전</string>
+    <string name="gamepad_next">다음</string>
+    <string name="gamepad_toggle_on">켜짐</string>
+    <string name="gamepad_toggle_off">꺼짐</string>
+    <string name="gamepad_color_option">색상 옵션 %1$d</string>
+    <string name="gamepad_color_selected">선택됨</string>
+    <string name="gamepad_search_placeholder">검색</string>
+    <string name="gamepad_search_clear">검색어 지우기</string>
+    <string name="gamepad_category_all">전체</string>
+    <string name="gamepad_slider_fine_adjustment_toast">L2/R2로 미세 조정</string>
+    <string name="gamepad_reorder_empty">순서를 바꿀 항목이 없습니다</string>
+
+    <!-- Updates Settings (Megingiard parity) -->
+    <string name="settings_up_to_date">최신 버전입니다!</string>
+    <string name="settings_check_failed">확인 실패</string>
+    <string name="settings_auto_update_check">자동 업데이트 확인</string>
+    <string name="settings_check_for_updates">업데이트 확인</string>
+    <string name="settings_update_available_banner">업데이트 있음: %1$s</string>
+    <string name="settings_update_available_banner_desc">GitHub Releases에 새 버전이 있습니다</string>
+    <string name="settings_update_now_btn">업데이트</string>
+    <string name="settings_update_available_tag">GitHub에 %1$s 버전이 있습니다</string>
+    <string name="settings_app_version">현재 버전: %1$s</string>
+    <string name="settings_add_to_obtainium">Obtainium에 추가</string>
+    <string name="help_settings_auto_update_desc">실행할 때 GitHub Releases에서 새 버전 확인</string>
+    <string name="help_settings_add_to_obtainium_desc">Obtainium으로 GitHub의 Better Dual Screen Assistant 업데이트 자동 확인·설치</string>
+    <string name="help_settings_add_to_obtainium_manager_desc">Obtainium으로 GitHub의 Better Dual Screen Manager 업데이트 자동 확인·설치</string>
+    <string name="gamepad_action_checking">확인 중</string>
+
+    <!-- Third-Party Plugins -->
+    <string name="settings_cat_plugins">플러그인</string>
+    <string name="settings_plugins_info_title">서드파티 플러그인 — 사용 책임은 본인에게</string>
+    <string name="settings_plugins_info_desc">서드파티 플러그인은 BDSA와 무관한 외부 안드로이드 앱입니다. 자체 샌드박스에서 실행되며 BDSA의 root 권한을 받지 않습니다. 플러그인 토글은 빠른 설정 → 토글 켜기/끄기에서 켜세요.</string>
+    <string name="settings_plugins_refresh_title">설치된 플러그인 다시 찾기</string>
+    <string name="settings_plugins_refresh_desc">새로 설치·업데이트된 BDSA 빠른 설정 플러그인 확인</string>
+    <string name="settings_plugins_action_rescan">다시 찾기</string>
+    <plurals name="settings_plugins_rescan_toast">
+        <item quantity="other">설치된 플러그인 %1$d개를 찾았습니다</item>
+    </plurals>
+    <string name="settings_plugins_empty_title">설치된 서드파티 플러그인이 없습니다</string>
+    <string name="settings_plugins_empty_desc">호환 플러그인 앱은 설치하면 자동 등록됩니다. 토글은 빠른 설정 → 토글 켜기/끄기에서 켜세요.</string>
+    <string name="settings_plugins_section_installed">설치된 플러그인 (%1$d)</string>
+    <string name="settings_plugins_no_description">플러그인 설명이 없습니다.</string>
+    <string name="settings_plugins_meta_by_author">제작: %1$s</string>
+    <string name="settings_plugins_meta_version">v%1$s</string>
+    <plurals name="settings_plugins_meta_tiles_count">
+        <item quantity="other">토글 %1$d개: %2$s</item>
+    </plurals>
+    <string name="settings_plugins_meta_no_supported_tiles">%1$s에서 지원하는 토글이 없습니다</string>
+    <string name="settings_plugins_incompatible_title">호환되지 않는 플러그인 (API v%1$d)</string>
+    <string name="settings_plugins_incompatible_desc">이 플러그인은 BDSA 플러그인 API v%1$d용이지만, 현재 빌드에는 API v%2$d 버전이 필요합니다. 플러그인이나 BDSA를 업데이트하세요.</string>
+    <string name="settings_plugins_configure_title">%1$s 설정</string>
+    <string name="settings_plugins_configure_desc">플러그인 설정 화면 열기</string>
+    <string name="settings_plugins_action_configure">설정</string>
+    <string name="settings_plugins_configure_failed">플러그인 설정을 열 수 없습니다</string>
+    <string name="settings_plugins_app_info_title">앱 정보 및 제거 (%1$s)</string>
+    <string name="settings_plugins_app_info_desc">%1$s의 안드로이드 권한 관리 또는 앱 제거</string>
+    <string name="settings_plugins_action_app_info">앱 정보</string>
+    <string name="settings_qs_third_party_header">서드파티 플러그인 — 사용 책임은 본인에게 (%1$d/%2$d)</string>
+    <string name="settings_qs_third_party_warning_title">서드파티 토글 — 사용 책임은 본인에게</string>
+    <string name="settings_qs_third_party_warning_desc">아래 토글은 설치된 서드파티 앱이 제공하며, 기본 꺼짐 상태이고 BDSA가 검증하지 않았습니다.</string>
+    <string name="settings_qs_third_party_empty_title">등록된 서드파티 플러그인 토글이 없습니다</string>
+    <string name="settings_qs_third_party_empty_desc">호환되는 서드파티 플러그인 APK를 설치하면 여기에 토글이 추가됩니다.</string>
+    <string name="settings_qs_third_party_tile_desc_format">%1$s • %2$s</string>
+    <string name="settings_qs_third_party_plugin_disabled_desc">%1$s — 설정 → 플러그인에서 꺼져 있음</string>
+</resources>
