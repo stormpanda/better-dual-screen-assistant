@@ -468,6 +468,7 @@ internal fun AssistantOverlayDialogHost(
 
         ActiveDialog.SCREENSHOT -> {
             val screenshotTargetMode by repository.screenshotTargetMode.collectAsState()
+            val screenshotCombineBoth by repository.screenshotCombineBoth.collectAsState()
             var keepSelectionAsDefault by remember { mutableStateOf(false) }
             val options = screenTargetDialogOptions()
             TccOptionDialog(
@@ -484,6 +485,12 @@ internal fun AssistantOverlayDialogHost(
                 },
                 onDismiss = onDismiss,
                 footerContent = {
+                    TccDialogToggleRow(
+                        label = stringResource(R.string.dialog_screenshot_combine_both),
+                        checked = screenshotCombineBoth,
+                        onCheckedChange = { repository.setScreenshotCombineBoth(it) }
+                    )
+                    DialogFooterDivider()
                     TccDialogToggleRow(
                         label = stringResource(R.string.dialog_screenshot_set_as_default),
                         checked = keepSelectionAsDefault,

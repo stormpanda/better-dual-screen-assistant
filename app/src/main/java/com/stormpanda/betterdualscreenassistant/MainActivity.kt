@@ -577,6 +577,7 @@ private fun BetterDualScreenSettingsScreen(bridge: SettingsBridge) {
     val cpuFreqScalingMode = snapshot.cpuFreqScalingMode
     val tempFahrenheit = snapshot.tempFahrenheit
     val screenshotTargetMode = snapshot.screenshotTargetMode
+    val screenshotCombineBoth = snapshot.screenshotCombineBoth
     val promotedToManager = snapshot.promotedToManager
     val isMegingiardAvailable = snapshot.isMegingiardProviderAvailable
     val isClusterTuneInstalled = snapshot.isClusterTuneInstalled
@@ -817,6 +818,7 @@ private fun BetterDualScreenSettingsScreen(bridge: SettingsBridge) {
                                                 cpuFreqScalingMode = cpuFreqScalingMode,
                                                 tempFahrenheit = tempFahrenheit,
                                                 screenshotTargetMode = screenshotTargetMode,
+                                                screenshotCombineBoth = screenshotCombineBoth,
                                                 promotedToManager = promotedToManager,
                                                 onToggleReplaceStock = { replaceStock ->
                                                     stockDisabled = replaceStock
@@ -857,6 +859,9 @@ private fun BetterDualScreenSettingsScreen(bridge: SettingsBridge) {
                                                 },
                                                 onSetScreenshotTargetMode = { mode ->
                                                     bridge.setScreenshotTargetMode(mode)
+                                                },
+                                                onToggleScreenshotCombineBoth = { combine ->
+                                                    bridge.setScreenshotCombineBoth(combine)
                                                 },
                                                 onTogglePromotedToManager = { promoted ->
                                                     bridge.setPromotedToManager(promoted)
@@ -1123,6 +1128,7 @@ private fun GeneralSettingsTabContent(
     cpuFreqScalingMode: Boolean,
     tempFahrenheit: Boolean,
     screenshotTargetMode: Int,
+    screenshotCombineBoth: Boolean,
     promotedToManager: Boolean,
     onToggleReplaceStock: (Boolean) -> Unit,
     onToggleCloseBottomScreenTip: (Boolean) -> Unit,
@@ -1136,6 +1142,7 @@ private fun GeneralSettingsTabContent(
     onSetCpuFreqScalingMode: (Boolean) -> Unit,
     onSetTempFahrenheit: (Boolean) -> Unit,
     onSetScreenshotTargetMode: (Int) -> Unit,
+    onToggleScreenshotCombineBoth: (Boolean) -> Unit,
     onTogglePromotedToManager: (Boolean) -> Unit,
     onOpenLicenses: () -> Unit = {}
 ) {
@@ -1254,6 +1261,14 @@ private fun GeneralSettingsTabContent(
             val nextIdx = (currentScreenshotIndex + 1) % screenshotTargetModes.size
             onSetScreenshotTargetMode(screenshotTargetModes[nextIdx].first)
         }
+    )
+
+    GamepadToggleCard(
+        title = stringResource(R.string.settings_screenshot_combine_both_title),
+        description = stringResource(R.string.settings_screenshot_combine_both_desc),
+        checked = screenshotCombineBoth,
+        icon = BdsaIcons.Layers,
+        onCheckedChange = onToggleScreenshotCombineBoth
     )
 
     GamepadToggleCard(

@@ -1275,6 +1275,24 @@ class SystemSettingsRepositoryTest {
     }
 
     @Test
+    fun `screenshotCombineBoth defaults to false and persists across reloads`() {
+        val repo = SystemSettingsRepository(context)
+        assertFalse(repo.screenshotCombineBoth.value)
+
+        repo.setScreenshotCombineBoth(true)
+        assertTrue(repo.screenshotCombineBoth.value)
+
+        val reloaded = SystemSettingsRepository(context)
+        assertTrue(reloaded.screenshotCombineBoth.value)
+
+        reloaded.setScreenshotCombineBoth(false)
+        assertFalse(reloaded.screenshotCombineBoth.value)
+
+        repo.unregister()
+        reloaded.unregister()
+    }
+
+    @Test
     fun `openClusterTuneProfilePicker checks install state top screen state overlay permission and launches service`() {
         val repo = SystemSettingsRepository(context)
         assertFalse(repo.isClusterTuneInstalled.value)

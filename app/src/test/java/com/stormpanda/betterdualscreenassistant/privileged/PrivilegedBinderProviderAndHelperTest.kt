@@ -1,6 +1,8 @@
 package com.stormpanda.betterdualscreenassistant.privileged
 
 import android.content.pm.ApplicationInfo
+import android.graphics.Bitmap
+import android.graphics.Color
 import android.net.Uri
 import android.os.Binder
 import android.os.Bundle
@@ -1395,6 +1397,11 @@ class PrivilegedBinderProviderAndHelperTest {
                 "/storage/emulated/0/Pictures/Screenshots/Screenshot_20261110_120000_Top.png"
             )
         )
+        assertTrue(
+            PrivilegedHelperMain.isValidScreenshotOutputPath(
+                "/sdcard/Pictures/Screenshots/Screenshot_20261110_120000_Both.png"
+            )
+        )
         assertFalse(
             PrivilegedHelperMain.isValidScreenshotOutputPath(
                 "/sdcard/Screenshot_20261110_120000_Bottom.png"
@@ -1431,14 +1438,15 @@ class PrivilegedBinderProviderAndHelperTest {
             )
         )
 
-        // 4. Verify TRANSACTION_CAPTURE_SCREENSHOT binder transaction
+        // 4. Verify TRANSACTION_CAPTURE_SCREENSHOT binder transaction (3-arg legacy + 4-arg combined)
         val helperBinder = createAuthorizedHelperBinder()
-        val capturedCalls = mutableListOf<Triple<Int, String, String>>()
-        helperBinder.screenshotCaptureOverride = { mode, top, bottom ->
-            capturedCalls.add(Triple(mode, top, bottom))
+        val capturedCalls = mutableListOf<List<Any>>()
+        helperBinder.screenshotCaptureOverride = { mode, top, bottom, combined ->
+            capturedCalls.add(listOf(mode, top, bottom, combined))
             true
         }
 
+        // Legacy 3-arg parcel (no combinedPath written)
         val data = Parcel.obtain().apply {
             writeInterfaceToken(PrivilegedHelperMain.DESCRIPTOR)
             writeInt(2)
@@ -1457,18 +1465,136 @@ class PrivilegedBinderProviderAndHelperTest {
         reply.setDataPosition(0)
         reply.readException()
         assertEquals(1, reply.readInt())
+        data.recycle()
+        reply.recycle()
+
+        // 4-arg parcel with combinedPath
+        val combinedData = Parcel.obtain().apply {
+            writeInterfaceToken(PrivilegedHelperMain.DESCRIPTOR)
+            writeInt(2)
+            writeString("")
+            writeString("")
+            writeString("/sdcard/Pictures/Screenshots/Screenshot_20261110_120000_Both.png")
+        }
+        val combinedReply = Parcel.obtain()
+        assertTrue(
+            helperBinder.transact(
+                PrivilegedHelperMain.TRANSACTION_CAPTURE_SCREENSHOT,
+                combinedData,
+                combinedReply,
+                0
+            )
+        )
+        combinedReply.setDataPosition(0)
+        combinedReply.readException()
+        assertEquals(1, combinedReply.readInt())
+        combinedData.recycle()
+        combinedReply.recycle()
+
         assertEquals(
             listOf(
-                Triple(
+                listOf(
                     2,
                     "/sdcard/Pictures/Screenshots/Screenshot_20261110_120000_Top.png",
-                    "/sdcard/Pictures/Screenshots/Screenshot_20261110_120000_Bottom.png"
+                    "/sdcard/Pictures/Screenshots/Screenshot_20261110_120000_Bottom.png",
+                    ""
+                ),
+                listOf(
+                    2,
+                    "",
+                    "",
+                    "/sdcard/Pictures/Screenshots/Screenshot_20261110_120000_Both.png"
                 )
             ),
             capturedCalls
         )
-        data.recycle()
-        reply.recycle()
+    }
+
+    @Test
+    fun `computeDualScreenStitchLayout and stitchDualScreenBitmaps match Thor, Duo, and rotated geometry`() {
+        // AYN Thor: 1920x1080 top + 1240x1080 bottom -> 1920x2160, bottom centered at x=340, y=1080
+        val thorLayout = PrivilegedHelperMain.computeDualScreenStitchLayout(
+            topWidth = 1920,
+            topHeight = 1080,
+            bottomWidth = 1240,
+            bottomHeight = 1080
+        )
+        assertEquals(
+            PrivilegedHelperMain.DualScreenStitchLayout(
+                canvasWidth = 1920,
+                canvasHeight = 2160,
+                topLeftX = 0,
+                topTopY = 0,
+                bottomLeftX = 340,
+                bottomTopY = 1080
+            ),
+            thorLayout
+        )
+
+        // Retroid Pocket Duo: 1920x1080 top + 1280x960 bottom -> 1920x2040, bottom centered at x=320, y=1080
+        val duoLayout = PrivilegedHelperMain.computeDualScreenStitchLayout(
+            topWidth = 1920,
+            topHeight = 1080,
+            bottomWidth = 1280,
+            bottomHeight = 960
+        )
+        assertEquals(
+            PrivilegedHelperMain.DualScreenStitchLayout(
+                canvasWidth = 1920,
+                canvasHeight = 2040,
+                topLeftX = 0,
+                topTopY = 0,
+                bottomLeftX = 320,
+                bottomTopY = 1080
+            ),
+            duoLayout
+        )
+
+        // Narrower top (portrait) + wider bottom (landscape): top centered at x=80, bottom at y=1920
+        val portraitTopLayout = PrivilegedHelperMain.computeDualScreenStitchLayout(
+            topWidth = 1080,
+            topHeight = 1920,
+            bottomWidth = 1240,
+            bottomHeight = 1080
+        )
+        assertEquals(
+            PrivilegedHelperMain.DualScreenStitchLayout(
+                canvasWidth = 1240,
+                canvasHeight = 3000,
+                topLeftX = 80,
+                topTopY = 0,
+                bottomLeftX = 0,
+                bottomTopY = 1920
+            ),
+            portraitTopLayout
+        )
+
+        // Bitmap stitching verifies canvas size, centering, and black letterbox bars
+        val topBmp = Bitmap.createBitmap(20, 10, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(Color.RED)
+        }
+        val bottomBmp = Bitmap.createBitmap(12, 8, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(Color.BLUE)
+        }
+        val stitched = PrivilegedHelperMain.stitchDualScreenBitmaps(topBmp, bottomBmp)
+        try {
+            assertEquals(20, stitched.width)
+            assertEquals(18, stitched.height)
+            // Top screen fills [0..19, 0..9]
+            assertEquals(Color.RED, stitched.getPixel(0, 0))
+            assertEquals(Color.RED, stitched.getPixel(19, 9))
+            // Bottom screen centered at x = (20 - 12)/2 = 4 -> [4..15, 10..17]
+            assertEquals(Color.BLACK, stitched.getPixel(0, 10))
+            assertEquals(Color.BLACK, stitched.getPixel(3, 17))
+            assertEquals(Color.BLUE, stitched.getPixel(4, 10))
+            assertEquals(Color.BLUE, stitched.getPixel(15, 17))
+            assertEquals(Color.BLACK, stitched.getPixel(16, 10))
+            assertEquals(Color.BLACK, stitched.getPixel(19, 17))
+        } finally {
+            stitched.recycle()
+            topBmp.recycle()
+            bottomBmp.recycle()
+        }
     }
 
     @Test

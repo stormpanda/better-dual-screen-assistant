@@ -2,6 +2,8 @@ package com.stormpanda.betterdualscreenassistant.privileged
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.hardware.display.DisplayManager
 import android.os.Binder
 import android.os.IBinder
@@ -20,6 +22,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import java.io.File
+import java.io.FileOutputStream
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
@@ -1459,20 +1462,33 @@ object PrivilegedBridge {
     /**
      * Captures a screenshot of the Top screen (`targetMode == 0`), Bottom screen (`targetMode == 1`),
      * or Both screens (`targetMode == 2`) into `/sdcard/Pictures/Screenshots/` and notifies MediaScanner.
+     *
+     * When `targetMode == 2` and `combineBoth == true`, stitches both displays vertically
+     * (top above bottom, horizontally centered on black) into a single `Screenshot_<ts>_Both.png`.
      */
-    fun captureScreenshot(context: Context, targetMode: Int): Boolean {
+    fun captureScreenshot(
+        context: Context,
+        targetMode: Int,
+        combineBoth: Boolean = false
+    ): Boolean {
         val wantTop = targetMode == 0 || targetMode == 2
         val wantBottom = targetMode == 1 || targetMode == 2
         if (!wantTop && !wantBottom) return false
 
+        val shouldCombine = targetMode == 2 && combineBoth
         val dir = "/sdcard/Pictures/Screenshots"
         val ts = java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.US)
             .format(java.util.Date())
-        val topPath = if (wantTop) "$dir/Screenshot_${ts}_Top.png" else ""
-        val bottomPath = if (wantBottom) "$dir/Screenshot_${ts}_Bottom.png" else ""
+        val topPath = if (wantTop && !shouldCombine) "$dir/Screenshot_${ts}_Top.png" else ""
+        val bottomPath = if (wantBottom && !shouldCombine) "$dir/Screenshot_${ts}_Bottom.png" else ""
+        val combinedPath = if (shouldCombine) "$dir/Screenshot_${ts}_Both.png" else ""
         val paths = buildList {
-            if (wantTop) add(topPath)
-            if (wantBottom) add(bottomPath)
+            if (shouldCombine) {
+                add(combinedPath)
+            } else {
+                if (wantTop) add(topPath)
+                if (wantBottom) add(bottomPath)
+            }
         }
 
         // 1. Primary path: PrivilegedHelperMain (UID 0) with full hidden-API access and multi-tier fallback
@@ -1485,6 +1501,7 @@ object PrivilegedBridge {
                 data.writeInt(targetMode)
                 data.writeString(topPath)
                 data.writeString(bottomPath)
+                data.writeString(combinedPath)
                 binder.transact(PrivilegedHelperMain.TRANSACTION_CAPTURE_SCREENSHOT, data, reply, 0)
                 reply.readException()
                 if (reply.readInt() == 1) {
@@ -1527,6 +1544,91 @@ object PrivilegedBridge {
         if (wantBottom && bottomPhysId.isNullOrEmpty()) {
             Log.w(TAG, "Unable to resolve physical display ID for bottom display $bottomDisplayId")
             return false
+        }
+
+        if (shouldCombine) {
+            val cacheDir = context.cacheDir
+            val topTmp = File(cacheDir, "bdsa_sc_${ts}_top.png")
+            val bottomTmp = File(cacheDir, "bdsa_sc_${ts}_bottom.png")
+            val combinedTmp = File(cacheDir, "bdsa_sc_${ts}_both.png")
+            var topBmp: Bitmap? = null
+            var bottomBmp: Bitmap? = null
+            var stitchedBmp: Bitmap? = null
+            try {
+                cacheDir.mkdirs()
+                val dArg = if (!topPhysId.isNullOrEmpty()) "-d $topPhysId" else ""
+                val captureCmd = listOf(
+                    "/system/bin/screencap -p $dArg ${PServerClient.shellQuote(topTmp.absolutePath)}",
+                    "/system/bin/screencap -p -d $bottomPhysId ${PServerClient.shellQuote(bottomTmp.absolutePath)}",
+                    "chmod 644 ${PServerClient.shellQuote(topTmp.absolutePath)} ${PServerClient.shellQuote(bottomTmp.absolutePath)}"
+                ).joinToString(" && ")
+                val capRes = PServerClient.exec(captureCmd, wait = true)
+                if (!capRes.isSuccess) return false
+                if (!topTmp.exists() || topTmp.length() <= 0L || !bottomTmp.exists() || bottomTmp.length() <= 0L) {
+                    return false
+                }
+                val decodeOpts = BitmapFactory.Options().apply {
+                    inPreferredConfig = Bitmap.Config.ARGB_8888
+                }
+                topBmp = BitmapFactory.decodeFile(topTmp.absolutePath, decodeOpts) ?: return false
+                bottomBmp = BitmapFactory.decodeFile(bottomTmp.absolutePath, decodeOpts) ?: return false
+                stitchedBmp = PrivilegedHelperMain.stitchDualScreenBitmaps(topBmp, bottomBmp)
+                FileOutputStream(combinedTmp).use { fos ->
+                    if (!stitchedBmp.compress(Bitmap.CompressFormat.PNG, 100, fos)) {
+                        return false
+                    }
+                    fos.flush()
+                }
+                if (!combinedTmp.exists() || combinedTmp.length() <= 0L) return false
+                val copyCmd = "mkdir -p ${PServerClient.shellQuote(dir)} && " +
+                    "cp ${PServerClient.shellQuote(combinedTmp.absolutePath)} ${PServerClient.shellQuote(combinedPath)}"
+                val copyRes = PServerClient.exec(copyCmd, wait = true)
+                var ok = copyRes.isSuccess
+                if (File("/sdcard").exists()) {
+                    val outFile = File(combinedPath)
+                    if (!outFile.exists() || outFile.length() <= 0L) {
+                        ok = false
+                        if (outFile.exists() && outFile.length() == 0L) {
+                            try {
+                                outFile.delete()
+                            } catch (_: Throwable) {
+                            }
+                        }
+                    }
+                }
+                if (ok) {
+                    scanScreenshotFiles(context, paths)
+                }
+                return ok
+            } catch (t: Throwable) {
+                Log.w(TAG, "Fallback combined screenshot stitch failed", t)
+                return false
+            } finally {
+                try {
+                    stitchedBmp?.recycle()
+                } catch (_: Throwable) {
+                }
+                try {
+                    topBmp?.recycle()
+                } catch (_: Throwable) {
+                }
+                try {
+                    bottomBmp?.recycle()
+                } catch (_: Throwable) {
+                }
+                try {
+                    topTmp.delete()
+                } catch (_: Throwable) {
+                }
+                try {
+                    bottomTmp.delete()
+                } catch (_: Throwable) {
+                }
+                try {
+                    combinedTmp.delete()
+                } catch (_: Throwable) {
+                }
+            }
         }
 
         val cmds = mutableListOf("mkdir -p ${PServerClient.shellQuote(dir)}")

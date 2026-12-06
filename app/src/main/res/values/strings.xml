@@ -108,6 +108,7 @@
     <string name="dialog_screen_target_top">Top Screen</string>
     <string name="dialog_screen_target_bottom">Bottom Screen</string>
     <string name="dialog_screen_target_both">Both Screens</string>
+    <string name="dialog_screenshot_combine_both">Combine both screens</string>
     <string name="dialog_screenshot_set_as_default">Set as default</string>
     <string name="dialog_screen_record_title">Record Screen</string>
     <string name="dialog_screen_record_internal_audio">Internal Game Audio</string>
@@ -287,6 +288,8 @@
     <string name="settings_screenshot_top">Top Screen</string>
     <string name="settings_screenshot_bottom">Bottom Screen</string>
     <string name="settings_screenshot_both">Both Screens</string>
+    <string name="settings_screenshot_combine_both_title">Joint Dual-Screen Screenshot</string>
+    <string name="settings_screenshot_combine_both_desc">When capturing Both Screens, stitch them vertically into a single image instead of saving two separate files</string>
     <string name="settings_show_edit_button_title">Show Edit Button in Overlay</string>
     <string name="settings_show_edit_button_desc">Show an Edit button in the bottom navigation row that opens settings on the top screen while keeping the overlay open</string>
     <string name="settings_show_tasks_button_title">Show Tasks Button in Overlay</string>

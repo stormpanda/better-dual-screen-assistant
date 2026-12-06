@@ -117,6 +117,7 @@ class SettingsBridgeTest {
             cpuFreqScalingMode = true,
             tempFahrenheit = true,
             screenshotTargetMode = SystemSettingsRepository.SCREENSHOT_TARGET_BOTH,
+            screenshotCombineBoth = true,
             promotedToManager = true,
             isMegingiardProviderAvailable = true,
             isClusterTuneInstalled = true,
@@ -151,13 +152,16 @@ class SettingsBridgeTest {
         bridge.setTempFahrenheit(true)
         bridge.setThemeMode(AppThemeOption.AURORA.id)
         bridge.setRememberLastTab(false)
+        bridge.setScreenshotCombineBoth(true)
 
         assertTrue(repo.tempFahrenheit.value)
         assertEquals(AppThemeOption.AURORA.id, repo.themeMode.value)
         assertFalse(repo.rememberLastTab.value)
+        assertTrue(repo.screenshotCombineBoth.value)
         assertTrue(bridge.snapshot.value.tempFahrenheit)
         assertEquals(AppThemeOption.AURORA.id, bridge.snapshot.value.themeMode)
         assertFalse(bridge.snapshot.value.rememberLastTab)
+        assertTrue(bridge.snapshot.value.screenshotCombineBoth)
 
         // Mutations originating directly in the main-process repo push to the remote subscriber
         repo.setShowEditButton(false)

@@ -1,6 +1,9 @@
 package com.stormpanda.betterdualscreenassistant.privileged
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Color
 import android.hardware.display.DisplayManager
 import android.os.IBinder
 import android.os.Parcel
@@ -387,6 +390,89 @@ class PrivilegedBridgeTest {
             it.contains("screencap -p -d 4630946746060242051") &&
                 it.contains("screencap -p -d 4630946883500138628")
         })
+    }
+
+    @Test
+    fun `captureScreenshot with combineBoth dispatches combinedPath to helper binder`() {
+        var capturedMode = -1
+        var capturedTop = "unset"
+        var capturedBottom = "unset"
+        var capturedCombined = "unset"
+        val helper = createMockHelperBinder { code, data, reply ->
+            if (code == PrivilegedHelperMain.TRANSACTION_CAPTURE_SCREENSHOT) {
+                data.enforceInterface(PrivilegedHelperMain.DESCRIPTOR)
+                capturedMode = data.readInt()
+                capturedTop = data.readString() ?: ""
+                capturedBottom = data.readString() ?: ""
+                capturedCombined = data.readString() ?: ""
+                reply.writeNoException()
+                reply.writeInt(1)
+            }
+        }
+        setHelperBinder(helper)
+
+        assertTrue(PrivilegedBridge.captureScreenshot(context, 2, combineBoth = true))
+        assertEquals(2, capturedMode)
+        assertEquals("", capturedTop)
+        assertEquals("", capturedBottom)
+        assertTrue(
+            "Expected Screenshot_*_Both.png path, got $capturedCombined",
+            capturedCombined.startsWith("/sdcard/Pictures/Screenshots/Screenshot_") &&
+                capturedCombined.endsWith("_Both.png")
+        )
+    }
+
+    @Test
+    fun `captureScreenshot with combineBoth fallback stitches temp PNGs and cleans up`() {
+        var verifiedStitchedWidth = -1
+        var verifiedStitchedHeight = -1
+        var sawCopyToBoth = false
+
+        pServerResponder = { cmd ->
+            when {
+                cmd.contains("dumpsys SurfaceFlinger --display-id") -> {
+                    """
+                    Display 4630946746060242051 (HWC display 0, port=131)
+                    Display 4630946883500138628 (HWC display 1, port=132)
+                    """.trimIndent()
+                }
+                cmd.contains("screencap -p") -> {
+                    val pathRegex = Regex("'([^']+bdsa_sc_[^']+\\.png)'")
+                    val paths = pathRegex.findAll(cmd).map { it.groupValues[1] }.distinct().toList()
+                    val topFile = paths.first { it.endsWith("_top.png") }
+                    val bottomFile = paths.first { it.endsWith("_bottom.png") }
+                    val topBmp = Bitmap.createBitmap(20, 10, Bitmap.Config.ARGB_8888).apply {
+                        eraseColor(Color.RED)
+                    }
+                    val botBmp = Bitmap.createBitmap(12, 8, Bitmap.Config.ARGB_8888).apply {
+                        eraseColor(Color.BLUE)
+                    }
+                    java.io.FileOutputStream(topFile).use { topBmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                    java.io.FileOutputStream(bottomFile).use { botBmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                    topBmp.recycle()
+                    botBmp.recycle()
+                    ""
+                }
+                cmd.contains("cp ") && cmd.contains("_Both.png") -> {
+                    sawCopyToBoth = true
+                    val srcMatch = Regex("cp '([^']+bdsa_sc_[^']+_both\\.png)'").find(cmd)
+                    val srcPath = srcMatch!!.groupValues[1]
+                    val decoded = BitmapFactory.decodeFile(srcPath)
+                    verifiedStitchedWidth = decoded.width
+                    verifiedStitchedHeight = decoded.height
+                    decoded.recycle()
+                    ""
+                }
+                else -> ""
+            }
+        }
+
+        assertTrue(PrivilegedBridge.captureScreenshot(context, 2, combineBoth = true))
+        assertTrue(sawCopyToBoth)
+        assertEquals(20, verifiedStitchedWidth)
+        assertEquals(18, verifiedStitchedHeight)
+        val leftoverTemps = context.cacheDir.listFiles().orEmpty().filter { it.name.startsWith("bdsa_sc_") }
+        assertTrue("Expected temp files to be deleted, found: $leftoverTemps", leftoverTemps.isEmpty())
     }
 
     @Test
