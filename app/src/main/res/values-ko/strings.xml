@@ -282,7 +282,7 @@
     <string name="settings_screenshot_bottom">아래 화면</string>
     <string name="settings_screenshot_both">양쪽 화면</string>
     <string name="settings_screenshot_combine_both_title">듀얼 화면 통합 스크린샷</string>
-    <string name="settings_screenshot_combine_both_desc">양쪽 화면을 캡처할 때 파일 두 개 대신 위아래로 합친 하나의 이미지로 저장</string>
+    <string name="settings_screenshot_combine_both_desc">양쪽 화면을 캡처할 때 파일 두 개 대신 위아래로 합친 이미지 한 장으로 저장</string>
     <string name="settings_show_edit_button_title">오버레이 편집 버튼 표시</string>
     <string name="settings_show_edit_button_desc">하단 바에 편집 버튼 표시 (오버레이를 띄운 채 위 화면에서 설정 열기)</string>
     <string name="settings_show_tasks_button_title">오버레이 작업 버튼 표시</string>
