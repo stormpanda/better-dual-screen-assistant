@@ -559,7 +559,7 @@ class ScreenOverlayManagerTest {
     }
 
     @Test
-    fun `computeEffectiveBlurBehindRadiusPx returns zero when opaque and maps 0 to 100 percent to 10 to 50 scaled per display`() {
+    fun `computeEffectiveBlurBehindRadiusPx returns zero when opaque and maps 0 to 100 percent to 10 to 100 scaled per display`() {
         assertEquals(
             0,
             ScreenOverlayManager.computeEffectiveBlurBehindRadiusPx(
@@ -569,7 +569,7 @@ class ScreenOverlayManagerTest {
                 heightPx = 1080
             )
         )
-        // AYN Thor 1240x1080 -> 1.5x normalized density (0% -> 10*1.5 = 15px, 50% -> 30*1.5 = 45px, 100% -> 50*1.5 = 75px)
+        // AYN Thor 1240x1080 -> 1.5x normalized density (0% -> 10*1.5 = 15px, 50% -> 55*1.5 = 83px, 100% -> 100*1.5 = 150px)
         assertEquals(
             15,
             ScreenOverlayManager.computeEffectiveBlurBehindRadiusPx(
@@ -580,7 +580,7 @@ class ScreenOverlayManagerTest {
             )
         )
         assertEquals(
-            45,
+            83,
             ScreenOverlayManager.computeEffectiveBlurBehindRadiusPx(
                 transparencyPercent = 50,
                 blurPercent = 50,
@@ -589,7 +589,7 @@ class ScreenOverlayManagerTest {
             )
         )
         assertEquals(
-            75,
+            150,
             ScreenOverlayManager.computeEffectiveBlurBehindRadiusPx(
                 transparencyPercent = 50,
                 blurPercent = 999,
@@ -597,7 +597,7 @@ class ScreenOverlayManagerTest {
                 heightPx = 1080
             )
         )
-        // Retroid Pocket Duo 1280x960 -> 4/3x normalized density (0% -> 10*4/3 = 13px, 50% -> 30*4/3 = 40px, 100% -> 50*4/3 = 67px)
+        // Retroid Pocket Duo 1280x960 -> 4/3x normalized density (0% -> 10*4/3 = 13px, 50% -> 55*4/3 = 73px, 100% -> 100*4/3 = 133px)
         assertEquals(
             13,
             ScreenOverlayManager.computeEffectiveBlurBehindRadiusPx(
@@ -608,7 +608,7 @@ class ScreenOverlayManagerTest {
             )
         )
         assertEquals(
-            40,
+            73,
             ScreenOverlayManager.computeEffectiveBlurBehindRadiusPx(
                 transparencyPercent = 40,
                 blurPercent = 50,
@@ -617,7 +617,7 @@ class ScreenOverlayManagerTest {
             )
         )
         assertEquals(
-            67,
+            133,
             ScreenOverlayManager.computeEffectiveBlurBehindRadiusPx(
                 transparencyPercent = 40,
                 blurPercent = 100,
@@ -713,14 +713,14 @@ class ScreenOverlayManagerTest {
         setField("assistantBlurAnimator", mockAnim)
         setField("isAssistantShowing", true)
 
-        // Enable 50% transparency + 50% blur (internal 30) -> 45px on Thor (1.5x) with keep-alive dim
+        // Enable 50% transparency + 50% blur (internal 55) -> 83px on Thor (1.5x) with keep-alive dim
         manager.updateAssistantOverlayBackdrop(transparencyPercent = 50, blurPercent = 50)
         ShadowLooper.idleMainLooper()
         verify(exactly = 1) { mockAnim.cancel() }
         assertTrue((lp.flags and WindowManager.LayoutParams.FLAG_BLUR_BEHIND) != 0)
         assertTrue((lp.flags and WindowManager.LayoutParams.FLAG_DIM_BEHIND) != 0)
         assertEquals(ScreenOverlayManager.BLUR_KEEP_ALIVE_DIM_AMOUNT, lp.dimAmount, 0.0001f)
-        assertEquals(45, lp.blurBehindRadius)
+        assertEquals(83, lp.blurBehindRadius)
         verify(exactly = 1) { mockWm.updateViewLayout(dummyView, lp) }
 
         // Identical effective blur -> no redundant updateViewLayout

@@ -756,13 +756,13 @@ class TccThemeAndOverlayFormatTest {
         val mild = OverlayBackdropSpec.fromSettings(transparencyPercent = 20, blurPercent = 25)
         assertEquals(0.80f, mild.backgroundAlpha, 0.0001f)
         assertEquals(0.80f, mild.cardAlpha, 0.0001f)
-        assertEquals(20f, mild.backgroundBlurRadius, 0.0001f)
+        assertEquals(32.5f, mild.backgroundBlurRadius, 0.0001f)
 
         val atCap = OverlayBackdropSpec.fromSettings(transparencyPercent = 35, blurPercent = 50)
         assertEquals(0.65f, atCap.backgroundAlpha, 0.0001f)
         assertEquals(0.65f, atCap.cardAlpha, 0.0001f)
-        assertEquals(30f, atCap.backgroundBlurRadius, 0.0001f)
-        assertEquals(30f, atCap.cardBlurRadius, 0.0001f)
+        assertEquals(55f, atCap.backgroundBlurRadius, 0.0001f)
+        assertEquals(55f, atCap.cardBlurRadius, 0.0001f)
 
         // Above 35%, background keeps becoming more transparent while cards lock at 35% transparency (65% opacity)
         val half = OverlayBackdropSpec.fromSettings(transparencyPercent = 50, blurPercent = 50)
@@ -770,14 +770,14 @@ class TccThemeAndOverlayFormatTest {
         assertEquals(50, half.blurPercent)
         assertEquals(0.5f, half.backgroundAlpha, 0.0001f)
         assertEquals(0.65f, half.cardAlpha, 0.0001f)
-        assertEquals(30f, half.backgroundBlurRadius, 0.0001f)
-        assertEquals(30f, half.cardBlurRadius, 0.0001f)
+        assertEquals(55f, half.backgroundBlurRadius, 0.0001f)
+        assertEquals(55f, half.cardBlurRadius, 0.0001f)
 
         val clear = OverlayBackdropSpec.fromSettings(transparencyPercent = 100, blurPercent = 100)
         assertEquals(0f, clear.backgroundAlpha, 0.0001f)
         assertEquals(0.65f, clear.cardAlpha, 0.0001f)
-        assertEquals(50f, clear.backgroundBlurRadius, 0.0001f)
-        assertEquals(50f, clear.cardBlurRadius, 0.0001f)
+        assertEquals(100f, clear.backgroundBlurRadius, 0.0001f)
+        assertEquals(100f, clear.cardBlurRadius, 0.0001f)
 
         // Out-of-range values clamp cleanly
         val clampedLow = OverlayBackdropSpec.fromSettings(transparencyPercent = -20, blurPercent = -10)
@@ -797,6 +797,6 @@ class TccThemeAndOverlayFormatTest {
             clampedHigh.blurPercent
         )
         assertEquals(0.65f, clampedHigh.cardAlpha, 0.0001f)
-        assertEquals(50f, clampedHigh.backgroundBlurRadius, 0.0001f)
+        assertEquals(100f, clampedHigh.backgroundBlurRadius, 0.0001f)
     }
 }

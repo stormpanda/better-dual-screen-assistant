@@ -140,7 +140,7 @@ class SystemSettingsRepository(private val context: Context) {
         const val OVERLAY_BLUR_MIN_PERCENT = 0
         const val OVERLAY_BLUR_MAX_PERCENT = 100
         const val OVERLAY_BLUR_MIN_INTERNAL_RADIUS = 10
-        const val OVERLAY_BLUR_MAX_INTERNAL_RADIUS = 50
+        const val OVERLAY_BLUR_MAX_INTERNAL_RADIUS = 100
 
         fun resolveOverlayBlurInternalRadius(blurPercent: Int): Float {
             val clamped = blurPercent.coerceIn(OVERLAY_BLUR_MIN_PERCENT, OVERLAY_BLUR_MAX_PERCENT)

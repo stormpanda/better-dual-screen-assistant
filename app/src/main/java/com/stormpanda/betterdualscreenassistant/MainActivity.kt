@@ -2723,7 +2723,8 @@ private fun AppearanceSettingsTabContent(
             }
         },
         valueLabel = "${overlayBlurPercent}%",
-        step = 1f,
+        step = 5f,
+        fineStep = 1f,
         icon = BdsaIcons.BlurOn
     )
 }

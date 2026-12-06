@@ -1764,8 +1764,8 @@ class SystemSettingsRepositoryTest {
         assertEquals(0, firstRepo.overlayTransparencyPercent.value)
         assertEquals(0, firstRepo.overlayBlurPercent.value)
         assertEquals(10f, SystemSettingsRepository.resolveOverlayBlurInternalRadius(0), 0.0001f)
-        assertEquals(30f, SystemSettingsRepository.resolveOverlayBlurInternalRadius(50), 0.0001f)
-        assertEquals(50f, SystemSettingsRepository.resolveOverlayBlurInternalRadius(100), 0.0001f)
+        assertEquals(55f, SystemSettingsRepository.resolveOverlayBlurInternalRadius(50), 0.0001f)
+        assertEquals(100f, SystemSettingsRepository.resolveOverlayBlurInternalRadius(100), 0.0001f)
 
         firstRepo.setOverlayTransparencyPercent(150)
         firstRepo.setOverlayBlurPercent(999)
