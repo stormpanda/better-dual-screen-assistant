@@ -1,13 +1,21 @@
 package com.stormpanda.betterdualscreenassistant.privileged
 
 import com.stormpanda.betterdualscreenassistant.ui.overlay.formatRecordingElapsedSeconds
+import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ScreenRecorderEngineTest {
+
+    @After
+    fun tearDown() {
+        PrivilegedHelperMain.resetCachedDisplayControlClassForTest()
+    }
 
     @Test
     fun `buildOutputFilePath formats Top Bottom and Both MP4 paths in Movies ScreenRecordings`() {
@@ -142,5 +150,111 @@ class ScreenRecorderEngineTest {
         assertEquals("59:59", formatRecordingElapsedSeconds(3599L))
         assertEquals("1:00:00", formatRecordingElapsedSeconds(3600L))
         assertEquals("2:05:09", formatRecordingElapsedSeconds(7509L))
+    }
+
+    @Test
+    fun `loadDisplayControlClassWithJni loads DisplayControl class strictly before loading android_servers and caches result`() {
+        PrivilegedHelperMain.resetCachedDisplayControlClassForTest()
+        val fakeLoader = object : ClassLoader(ScreenRecorderEngineTest::class.java.classLoader) {}
+        val events = mutableListOf<String>()
+        var createLoaderCalls = 0
+        var loadClassCalls = 0
+        var loadLibCalls = 0
+        var capturedLibClass: Class<*>? = null
+        var capturedLibLoader: ClassLoader? = null
+
+        val first = PrivilegedHelperMain.loadDisplayControlClassWithJni(
+            createClassLoader = {
+                createLoaderCalls++
+                events.add("createClassLoader")
+                fakeLoader
+            },
+            loadClass = { loader, className ->
+                loadClassCalls++
+                assertSame(fakeLoader, loader)
+                assertEquals("com.android.server.display.DisplayControl", className)
+                events.add("loadClass:$className")
+                String::class.java
+            },
+            loadNativeLibraryForClass = { loadedClass, loader, libName ->
+                loadLibCalls++
+                capturedLibClass = loadedClass
+                capturedLibLoader = loader
+                assertEquals("android_servers", libName)
+                events.add("loadLibrary:$libName")
+            }
+        )
+
+        assertSame(String::class.java, first)
+        assertSame(String::class.java, capturedLibClass)
+        assertSame(fakeLoader, capturedLibLoader)
+        assertEquals(
+            listOf(
+                "createClassLoader",
+                "loadClass:com.android.server.display.DisplayControl",
+                "loadLibrary:android_servers"
+            ),
+            events
+        )
+
+        // Subsequent calls must reuse the cached Class<*> without recreating the ClassLoader or reloading JNI
+        val second = PrivilegedHelperMain.loadDisplayControlClassWithJni(
+            createClassLoader = {
+                createLoaderCalls++
+                fakeLoader
+            },
+            loadClass = { _, _ ->
+                loadClassCalls++
+                Int::class.java
+            },
+            loadNativeLibraryForClass = { _, _, _ ->
+                loadLibCalls++
+            }
+        )
+
+        assertSame(first, second)
+        assertEquals(1, createLoaderCalls)
+        assertEquals(1, loadClassCalls)
+        assertEquals(1, loadLibCalls)
+    }
+
+    @Test
+    fun `loadDisplayControlClassWithJni returns null and does not cache when native library load fails`() {
+        PrivilegedHelperMain.resetCachedDisplayControlClassForTest()
+        val fakeLoader = object : ClassLoader(ScreenRecorderEngineTest::class.java.classLoader) {}
+        var attempts = 0
+
+        val failed = PrivilegedHelperMain.loadDisplayControlClassWithJni(
+            createClassLoader = {
+                attempts++
+                fakeLoader
+            },
+            loadClass = { _, _ -> String::class.java },
+            loadNativeLibraryForClass = { _, _, _ ->
+                throw UnsatisfiedLinkError("simulated native load failure")
+            }
+        )
+        assertNull(failed)
+        assertEquals(1, attempts)
+
+        // Because failure is not cached, a subsequent call can still retry and succeed
+        val recovered = PrivilegedHelperMain.loadDisplayControlClassWithJni(
+            createClassLoader = {
+                attempts++
+                fakeLoader
+            },
+            loadClass = { _, _ -> String::class.java },
+            loadNativeLibraryForClass = { _, _, _ -> }
+        )
+        assertSame(String::class.java, recovered)
+        assertEquals(2, attempts)
+    }
+
+    @Test
+    fun `shouldPreferVirtualDisplayMirror uses SurfaceControl on Android 13 and VirtualDisplay on Android 14 plus`() {
+        assertFalse(ScreenRecorderEngine.shouldPreferVirtualDisplayMirror(33))
+        assertTrue(ScreenRecorderEngine.shouldPreferVirtualDisplayMirror(34))
+        assertTrue(ScreenRecorderEngine.shouldPreferVirtualDisplayMirror(35))
+        assertTrue(ScreenRecorderEngine.shouldPreferVirtualDisplayMirror(36))
     }
 }

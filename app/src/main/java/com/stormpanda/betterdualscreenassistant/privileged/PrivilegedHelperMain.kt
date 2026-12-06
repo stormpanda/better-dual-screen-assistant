@@ -4424,42 +4424,103 @@ object PrivilegedHelperMain {
         }
     }
 
+    private val displayControlClassLock = Any()
+
+    @Volatile
+    private var cachedDisplayControlClass: Class<*>? = null
+
+    internal fun resetCachedDisplayControlClassForTest() {
+        synchronized(displayControlClassLock) {
+            cachedDisplayControlClass = null
+        }
+    }
+
     internal fun loadDisplayControlClassWithJni(): Class<*>? {
-        return try {
-            val factoryClass = Class.forName("com.android.internal.os.ClassLoaderFactory")
-            val createLoader = factoryClass.getDeclaredMethod(
-                "createClassLoader",
-                String::class.java,
-                String::class.java,
-                String::class.java,
-                ClassLoader::class.java,
-                Int::class.javaPrimitiveType,
-                Boolean::class.javaPrimitiveType,
-                String::class.java
-            ).apply { isAccessible = true }
-            val loader = createLoader.invoke(
-                null,
-                "/system/framework/services.jar",
-                SYSTEM_LIB_SEARCH_PATH,
-                SYSTEM_LIB_SEARCH_PATH,
-                ClassLoader.getSystemClassLoader(),
-                0,
-                true,
-                null
-            ) as? ClassLoader ?: return null
-            try {
-                val runtime = Runtime.getRuntime()
-                val loadLib0 = runtime.javaClass.getDeclaredMethod(
-                    "loadLibrary0",
+        return loadDisplayControlClassWithJni(
+            createClassLoader = {
+                val factoryClass = Class.forName("com.android.internal.os.ClassLoaderFactory")
+                val createLoader = factoryClass.getDeclaredMethod(
+                    "createClassLoader",
+                    String::class.java,
+                    String::class.java,
+                    String::class.java,
                     ClassLoader::class.java,
+                    Int::class.javaPrimitiveType,
+                    Boolean::class.javaPrimitiveType,
                     String::class.java
                 ).apply { isAccessible = true }
-                loadLib0.invoke(runtime, loader, "android_servers")
-            } catch (_: Throwable) {
+                createLoader.invoke(
+                    null,
+                    "/system/framework/services.jar",
+                    SYSTEM_LIB_SEARCH_PATH,
+                    SYSTEM_LIB_SEARCH_PATH,
+                    ClassLoader.getSystemClassLoader(),
+                    0,
+                    true,
+                    null
+                ) as? ClassLoader
+            },
+            loadClass = { loader, className ->
+                loader.loadClass(className)
+            },
+            loadNativeLibraryForClass = { loadedClass, loader, libName ->
+                val runtime = Runtime.getRuntime()
+                try {
+                    val loadLib0ByClass = runtime.javaClass.getDeclaredMethod(
+                        "loadLibrary0",
+                        Class::class.java,
+                        String::class.java
+                    ).apply { isAccessible = true }
+                    loadLib0ByClass.invoke(runtime, loadedClass, libName)
+                } catch (_: NoSuchMethodException) {
+                    val loadLib0ByLoader = runtime.javaClass.getDeclaredMethod(
+                        "loadLibrary0",
+                        ClassLoader::class.java,
+                        String::class.java
+                    ).apply { isAccessible = true }
+                    loadLib0ByLoader.invoke(runtime, loader, libName)
+                }
             }
-            loader.loadClass("com.android.server.display.DisplayControl")
-        } catch (_: Throwable) {
-            null
+        )
+    }
+
+    internal fun loadDisplayControlClassWithJni(
+        createClassLoader: () -> ClassLoader?,
+        loadClass: (ClassLoader, String) -> Class<*>,
+        loadNativeLibraryForClass: (Class<*>, ClassLoader, String) -> Unit
+    ): Class<*>? {
+        cachedDisplayControlClass?.let { return it }
+        return synchronized(displayControlClassLock) {
+            cachedDisplayControlClass?.let { return@synchronized it }
+            try {
+                val loader = createClassLoader() ?: return@synchronized null
+                // IMPORTANT: Load DisplayControl BEFORE loading libandroid_servers.so.
+                // On Android 14-16 (ART), a fresh PathClassLoader has
+                // class_loader_allocator == nullptr until its first class is loaded; calling
+                // Runtime.loadLibrary0() earlier aborts ART with SIGABRT
+                // ("Check failed: class_loader_allocator != nullptr").
+                val displayControlClass = loadClass(
+                    loader,
+                    "com.android.server.display.DisplayControl"
+                )
+                try {
+                    loadNativeLibraryForClass(displayControlClass, loader, "android_servers")
+                } catch (t: Throwable) {
+                    try {
+                        Log.w(TAG, "Failed to load libandroid_servers.so for DisplayControl", t)
+                    } catch (_: Throwable) {
+                    }
+                    return@synchronized null
+                }
+                cachedDisplayControlClass = displayControlClass
+                displayControlClass
+            } catch (t: Throwable) {
+                try {
+                    Log.w(TAG, "Failed to load DisplayControl class", t)
+                } catch (_: Throwable) {
+                }
+                null
+            }
         }
     }
 

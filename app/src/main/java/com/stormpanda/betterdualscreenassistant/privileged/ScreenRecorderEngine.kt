@@ -23,6 +23,7 @@ import android.opengl.EGLSurface
 import android.opengl.GLES11Ext
 import android.opengl.GLES20
 import android.os.Binder
+import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.IBinder
@@ -147,6 +148,9 @@ class ScreenRecorderEngine(
                 requiredExtension = ".mp4"
             )
         }
+
+        internal fun shouldPreferVirtualDisplayMirror(sdkInt: Int = Build.VERSION.SDK_INT): Boolean =
+            sdkInt >= 34
 
         internal fun alignEven(value: Int): Int = (value.coerceAtLeast(2) + 1) and 1.inv()
 
@@ -467,15 +471,6 @@ class ScreenRecorderEngine(
                 }
                 audioPipeline = createdAudio
 
-                val coordinator = MuxerCoordinator(
-                    outputPath = config.outputPath,
-                    expectAudio = createdAudio != null,
-                    onLowStorageAutoStop = {
-                        Thread({ stop("low_storage") }, "BDSA-LowStorageStop").start()
-                    }
-                )
-                muxerCoordinator = coordinator
-
                 if (config.targetMode == TARGET_BOTH) {
                     val compositor = DualScreenGlCompositor(
                         topSpec = topSpec,
@@ -497,6 +492,15 @@ class ScreenRecorderEngine(
                     ) ?: return false
                     singleDisplayMirror = mirror
                 }
+
+                val coordinator = MuxerCoordinator(
+                    outputPath = config.outputPath,
+                    expectAudio = createdAudio != null,
+                    onLowStorageAutoStop = {
+                        Thread({ stop("low_storage") }, "BDSA-LowStorageStop").start()
+                    }
+                )
+                muxerCoordinator = coordinator
 
                 running.set(true)
 
@@ -1408,7 +1412,18 @@ class ScreenRecorderEngine(
         spec: DisplayMirrorSpec,
         outputSurface: Surface
     ): DisplayMirrorHandle? {
-        // Primary path: direct SurfaceFlinger virtual display via SurfaceControl (zero DisplayManager side effects)
+        if (shouldPreferVirtualDisplayMirror()) {
+            // Android 14-16 (SDK 34+): SurfaceFlinger enforces reject_dupe_layerstacks=true on
+            // Android 15/16, silently dropping all frames from DisplayControl.createVirtualDisplay +
+            // setDisplayLayerStack(existingLayerStack). DisplayManager.createVirtualDisplay with
+            // VirtualDisplayConfig.Builder.setDisplayIdToMirror allocates a unique layerStack and
+            // mirrors via SurfaceFlinger's mirrorDisplay hierarchy.
+            createVirtualDisplayMirrorFallback(name, spec, outputSurface)?.let { return it }
+            return createSurfaceControlMirror(name, spec, outputSurface)
+        }
+
+        // Android 13 (SDK 33, AYN Thor): direct SurfaceFlinger virtual display via SurfaceControl
+        // (zero DisplayManager side effects).
         createSurfaceControlMirror(name, spec, outputSurface)?.let { return it }
 
         // Fallback path: non-public VirtualDisplayConfig with setDisplayIdToMirror
