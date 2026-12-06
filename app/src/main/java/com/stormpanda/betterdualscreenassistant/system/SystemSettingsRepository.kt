@@ -161,6 +161,7 @@ class SystemSettingsRepository(private val context: Context) {
         const val PREF_SCREEN_RECORD_MIC_AUDIO = "screen_record_mic_audio"
         const val PREF_SCREEN_RECORD_FPS = "screen_record_fps"
         const val PREF_SCREENSHOT_TARGET_MODE = "screenshot_target_mode"
+        const val PREF_SCREENSHOT_COMBINE_BOTH = "screenshot_combine_both"
 
         const val SCREENSHOT_TARGET_ASK = -1
         const val SCREENSHOT_TARGET_TOP = 0
@@ -497,6 +498,11 @@ class SystemSettingsRepository(private val context: Context) {
     )
     val screenshotTargetMode: StateFlow<Int> = _screenshotTargetMode.asStateFlow()
 
+    private val _screenshotCombineBoth = MutableStateFlow(
+        prefs.getBoolean(PREF_SCREENSHOT_COMBINE_BOTH, false)
+    )
+    val screenshotCombineBoth: StateFlow<Boolean> = _screenshotCombineBoth.asStateFlow()
+
     private val _promotedToManager = MutableStateFlow(
         prefs.getBoolean(PREF_PROMOTED_TO_MANAGER, false)
     )
@@ -808,6 +814,10 @@ class SystemSettingsRepository(private val context: Context) {
                 _screenshotTargetMode.value =
                     prefs.getInt(PREF_SCREENSHOT_TARGET_MODE, SCREENSHOT_TARGET_ASK)
                         .coerceIn(SCREENSHOT_TARGET_ASK, SCREENSHOT_TARGET_BOTH)
+            }
+            PREF_SCREENSHOT_COMBINE_BOTH -> {
+                _screenshotCombineBoth.value =
+                    prefs.getBoolean(PREF_SCREENSHOT_COMBINE_BOTH, false)
             }
             PREF_PROMOTED_TO_MANAGER -> {
                 val saved = prefs.getBoolean(PREF_PROMOTED_TO_MANAGER, false)
@@ -1233,6 +1243,7 @@ class SystemSettingsRepository(private val context: Context) {
         _screenshotTargetMode.value =
             prefs.getInt(PREF_SCREENSHOT_TARGET_MODE, SCREENSHOT_TARGET_ASK)
                 .coerceIn(SCREENSHOT_TARGET_ASK, SCREENSHOT_TARGET_BOTH)
+        _screenshotCombineBoth.value = prefs.getBoolean(PREF_SCREENSHOT_COMBINE_BOTH, false)
         _promotedToManager.value = prefs.getBoolean(PREF_PROMOTED_TO_MANAGER, false)
         _ledBrightnessPercent.value = readLedBrightnessPercent(_ledBrightnessPercent.value)
         _wifiEnabled.value = readWifiEnabled()
@@ -2619,6 +2630,11 @@ class SystemSettingsRepository(private val context: Context) {
         val clamped = mode.coerceIn(SCREENSHOT_TARGET_ASK, SCREENSHOT_TARGET_BOTH)
         prefs.edit().putInt(PREF_SCREENSHOT_TARGET_MODE, clamped).apply()
         _screenshotTargetMode.value = clamped
+    }
+
+    fun setScreenshotCombineBoth(combine: Boolean) {
+        prefs.edit().putBoolean(PREF_SCREENSHOT_COMBINE_BOTH, combine).apply()
+        _screenshotCombineBoth.value = combine
     }
 
     fun setPromotedToManager(promoted: Boolean) {

@@ -90,6 +90,7 @@ Stored in `context.getSharedPreferences("better_dsa_prefs", Context.MODE_PRIVATE
 | `show_swap_screens_button` | `Boolean` | `true` | Shows the **Swap Screens** button in the Mode tab's upper card. |
 | `show_led_brightness_slider` | `Boolean` | `true` | Shows the **Stick LED** brightness slider in the Mode tab's brightness card. |
 | `screenshot_target_mode` | `Int` | `-1` | One-tap Screenshot tile default target (`-1` = Ask Every Time, `0` = Top Screen, `1` = Bottom Screen, `2` = Both Screens). |
+| `screenshot_combine_both` | `Boolean` | `false` | When `true`, capturing *Both Screens* stitches Top above Bottom (horizontally centered on black) into a single `Screenshot_<timestamp>_Both.png` instead of two separate files. |
 | `no_more_close_tip` | `Boolean` | `false` | When `true`, skips the confirmation dialog before blanking the bottom screen (`mode = 1`). |
 | `last_focus_lock` | `Int` | `0` | Saved `screen_focus_lock` value before entering single-screen mode (`1` or `2`), restored when returning to Dual Mode (`0`). |
 | `dual_brightness_percent` | `Int` | `50` | Last set Dual Screen linked brightness percentage (`0..100`). |

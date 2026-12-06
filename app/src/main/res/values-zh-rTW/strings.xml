@@ -106,6 +106,7 @@
     <string name="dialog_screen_target_top">上螢幕</string>
     <string name="dialog_screen_target_bottom">下螢幕</string>
     <string name="dialog_screen_target_both">雙螢幕</string>
+    <string name="dialog_screenshot_combine_both">合併雙螢幕畫面</string>
     <string name="dialog_screenshot_set_as_default">設為預設</string>
     <string name="dialog_screen_record_title">錄製螢幕畫面</string>
     <string name="dialog_screen_record_internal_audio">遊戲內部音訊</string>
@@ -280,6 +281,8 @@
     <string name="settings_screenshot_top">上螢幕</string>
     <string name="settings_screenshot_bottom">下螢幕</string>
     <string name="settings_screenshot_both">雙螢幕</string>
+    <string name="settings_screenshot_combine_both_title">雙螢幕合併截圖</string>
+    <string name="settings_screenshot_combine_both_desc">擷取雙螢幕時，將上下畫面垂直合併為單一張圖片，而非另存兩個獨立檔案</string>
     <string name="settings_show_edit_button_title">在浮動視窗顯示編輯按鈕</string>
     <string name="settings_show_edit_button_desc">在底部導覽列顯示「編輯」按鈕，點擊後可於上螢幕開啟設定並維持浮動視窗開啟</string>
     <string name="settings_show_tasks_button_title">在浮動視窗顯示工作按鈕</string>

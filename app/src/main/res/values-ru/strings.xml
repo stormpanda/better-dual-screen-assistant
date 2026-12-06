@@ -106,6 +106,7 @@
     <string name="dialog_screen_target_top">Верхний экран</string>
     <string name="dialog_screen_target_bottom">Нижний экран</string>
     <string name="dialog_screen_target_both">Оба экрана</string>
+    <string name="dialog_screenshot_combine_both">Объединить оба экрана</string>
     <string name="dialog_screenshot_set_as_default">Сделать по умолчанию</string>
     <string name="dialog_screen_record_title">Запись экрана</string>
     <string name="dialog_screen_record_internal_audio">Внутренний звук игры</string>
@@ -286,6 +287,8 @@
     <string name="settings_screenshot_top">Верхний экран</string>
     <string name="settings_screenshot_bottom">Нижний экран</string>
     <string name="settings_screenshot_both">Оба экрана</string>
+    <string name="settings_screenshot_combine_both_title">Общий скриншот обоих экранов</string>
+    <string name="settings_screenshot_combine_both_desc">При захвате обоих экранов склеивать их вертикально в одно изображение вместо сохранения двух отдельных файлов</string>
     <string name="settings_show_edit_button_title">Показывать кнопку «Изменить» в оверлее</string>
     <string name="settings_show_edit_button_desc">Показывать кнопку «Изменить» в нижней строке навигации, чтобы открыть настройки на верхнем экране, не закрывая оверлей</string>
     <string name="settings_show_tasks_button_title">Показывать кнопку «Задачи» в оверлее</string>

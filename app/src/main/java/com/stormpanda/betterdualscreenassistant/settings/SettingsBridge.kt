@@ -52,6 +52,7 @@ data class SettingsSnapshot(
     val cpuFreqScalingMode: Boolean = false,
     val tempFahrenheit: Boolean = false,
     val screenshotTargetMode: Int = SystemSettingsRepository.SCREENSHOT_TARGET_ASK,
+    val screenshotCombineBoth: Boolean = false,
     val promotedToManager: Boolean = false,
     val isMegingiardProviderAvailable: Boolean = false,
     val isClusterTuneInstalled: Boolean = false,
@@ -83,6 +84,7 @@ data class SettingsSnapshot(
         putBoolean(KEY_CPU_FREQ_SCALING_MODE, cpuFreqScalingMode)
         putBoolean(KEY_TEMP_FAHRENHEIT, tempFahrenheit)
         putInt(KEY_SCREENSHOT_TARGET_MODE, screenshotTargetMode)
+        putBoolean(KEY_SCREENSHOT_COMBINE_BOTH, screenshotCombineBoth)
         putBoolean(KEY_PROMOTED_TO_MANAGER, promotedToManager)
         putBoolean(KEY_MEGINGIARD_AVAILABLE, isMegingiardProviderAvailable)
         putBoolean(KEY_CLUSTER_TUNE_INSTALLED, isClusterTuneInstalled)
@@ -113,6 +115,7 @@ data class SettingsSnapshot(
         private const val KEY_CPU_FREQ_SCALING_MODE = "snap_cpu_freq_scaling"
         private const val KEY_TEMP_FAHRENHEIT = "snap_temp_fahrenheit"
         private const val KEY_SCREENSHOT_TARGET_MODE = "snap_screenshot_target"
+        private const val KEY_SCREENSHOT_COMBINE_BOTH = "snap_screenshot_combine_both"
         private const val KEY_PROMOTED_TO_MANAGER = "snap_promoted_to_manager"
         private const val KEY_MEGINGIARD_AVAILABLE = "snap_megingiard_available"
         private const val KEY_CLUSTER_TUNE_INSTALLED = "snap_cluster_tune_installed"
@@ -181,6 +184,10 @@ data class SettingsSnapshot(
                     KEY_SCREENSHOT_TARGET_MODE,
                     default.screenshotTargetMode
                 ),
+                screenshotCombineBoth = bundle.getBoolean(
+                    KEY_SCREENSHOT_COMBINE_BOTH,
+                    default.screenshotCombineBoth
+                ),
                 promotedToManager = bundle.getBoolean(
                     KEY_PROMOTED_TO_MANAGER,
                     default.promotedToManager
@@ -226,6 +233,7 @@ data class SettingsSnapshot(
             cpuFreqScalingMode = repo.cpuFreqScalingMode.value,
             tempFahrenheit = repo.tempFahrenheit.value,
             screenshotTargetMode = repo.screenshotTargetMode.value,
+            screenshotCombineBoth = repo.screenshotCombineBoth.value,
             promotedToManager = repo.promotedToManager.value,
             isMegingiardProviderAvailable = repo.isMegingiardProviderAvailable.value,
             isClusterTuneInstalled = repo.isClusterTuneInstalled.value,
@@ -259,6 +267,7 @@ data class SettingsSnapshot(
             repo.cpuFreqScalingMode,
             repo.tempFahrenheit,
             repo.screenshotTargetMode,
+            repo.screenshotCombineBoth,
             repo.promotedToManager,
             repo.isMegingiardProviderAvailable,
             repo.isClusterTuneInstalled,
@@ -418,6 +427,7 @@ interface SettingsBridge {
     fun setCpuFreqScalingMode(enabled: Boolean)
     fun setTempFahrenheit(fahrenheit: Boolean)
     fun setScreenshotTargetMode(mode: Int)
+    fun setScreenshotCombineBoth(combine: Boolean)
     fun setPromotedToManager(promoted: Boolean)
 
     fun moveActiveUnifiedQuickTile(
@@ -595,6 +605,11 @@ internal class InProcessSettingsBridge(
 
     override fun setScreenshotTargetMode(mode: Int) {
         repo.setScreenshotTargetMode(mode)
+        refreshSnapshotNow()
+    }
+
+    override fun setScreenshotCombineBoth(combine: Boolean) {
+        repo.setScreenshotCombineBoth(combine)
         refreshSnapshotNow()
     }
 
@@ -849,6 +864,10 @@ internal class RemoteSettingsBridge(
 
     override fun setScreenshotTargetMode(mode: Int) {
         callIntMutator(SettingsBridgeProvider.METHOD_SET_SCREENSHOT_TARGET_MODE, mode)
+    }
+
+    override fun setScreenshotCombineBoth(combine: Boolean) {
+        callBoolMutator(SettingsBridgeProvider.METHOD_SET_SCREENSHOT_COMBINE_BOTH, combine)
     }
 
     override fun setPromotedToManager(promoted: Boolean) {

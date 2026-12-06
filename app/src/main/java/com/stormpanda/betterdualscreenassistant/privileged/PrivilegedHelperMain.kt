@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.PixelFormat
@@ -93,7 +94,7 @@ object PrivilegedHelperMain {
     const val TRANSACTION_SET_FPS_TRACKING_ACTIVE = IBinder.FIRST_CALL_TRANSACTION + 34
     const val TRANSACTION_SET_DEVICE_INTERACTIVE = IBinder.FIRST_CALL_TRANSACTION + 35
 
-    const val HELPER_PROTOCOL_VERSION = 30
+    const val HELPER_PROTOCOL_VERSION = 31
     const val OS_THEME_REASSERT_HEALTHY = 0
     const val OS_THEME_REASSERT_REASSERTED = 1
     const val OS_THEME_REASSERT_INACTIVE = 2
@@ -590,7 +591,7 @@ object PrivilegedHelperMain {
         internal var windowManagerOverride: Any? = null
         internal var screenRecorderOverride: ScreenRecorderEngine? = null
         internal var backlightWriteOverride: ((Int, Boolean) -> Unit)? = null
-        internal var screenshotCaptureOverride: ((Int, String, String) -> Boolean)? = null
+        internal var screenshotCaptureOverride: ((Int, String, String, String) -> Boolean)? = null
         internal var screenCastStateOverride: (() -> HelperCastStatus)? = null
         internal var disconnectScreenCastOverride: (() -> Boolean)? = null
         internal var commitOsThemeOverlaysOverride: ((Array<String>, IntArray) -> Boolean)? = null
@@ -1456,9 +1457,10 @@ object PrivilegedHelperMain {
                         val targetMode = data.readInt()
                         val topPath = data.readString() ?: ""
                         val bottomPath = data.readString() ?: ""
+                        val combinedPath = if (data.dataAvail() > 0) data.readString() ?: "" else ""
                         val callingToken = Binder.clearCallingIdentity()
                         val ok = try {
-                            captureScreenshotInternal(targetMode, topPath, bottomPath)
+                            captureScreenshotInternal(targetMode, topPath, bottomPath, combinedPath)
                         } finally {
                             Binder.restoreCallingIdentity(callingToken)
                         }
@@ -3955,12 +3957,56 @@ object PrivilegedHelperMain {
         private fun captureScreenshotInternal(
             targetMode: Int,
             topPath: String,
-            bottomPath: String
+            bottomPath: String,
+            combinedPath: String = ""
         ): Boolean {
-            screenshotCaptureOverride?.let { return it(targetMode, topPath, bottomPath) }
+            screenshotCaptureOverride?.let { return it(targetMode, topPath, bottomPath, combinedPath) }
             val wantTop = targetMode == 0 || targetMode == 2
             val wantBottom = targetMode == 1 || targetMode == 2
             if (!wantTop && !wantBottom) return false
+
+            if (targetMode == 2 && combinedPath.isNotEmpty()) {
+                if (!isValidScreenshotOutputPath(combinedPath)) {
+                    Log.w(TAG, "Rejected invalid combined screenshot output path: $combinedPath")
+                    return false
+                }
+                val outFile = File(combinedPath)
+                try {
+                    outFile.parentFile?.mkdirs()
+                    if (outFile.exists()) {
+                        outFile.delete()
+                    }
+                } catch (t: Throwable) {
+                    Log.w(TAG, "Failed preparing combined screenshot output file ${outFile.absolutePath}", t)
+                    return false
+                }
+
+                var topBitmap: Bitmap? = null
+                var bottomBitmap: Bitmap? = null
+                return try {
+                    topBitmap = captureSingleDisplayToBitmapInternal(0)
+                    if (topBitmap == null) return false
+                    val bottomDisplayId = resolveBottomDisplayIdInternal()
+                    bottomBitmap = captureSingleDisplayToBitmapInternal(bottomDisplayId)
+                    if (bottomBitmap == null) return false
+                    val stitched = stitchDualScreenBitmaps(topBitmap, bottomBitmap)
+                    writeBitmapToPngFile(stitched, outFile)
+                } catch (t: Throwable) {
+                    Log.w(TAG, "Failed capturing/stitching combined dual-screen screenshot", t)
+                    deleteEmptyFileQuietly(outFile)
+                    false
+                } finally {
+                    try {
+                        topBitmap?.recycle()
+                    } catch (_: Throwable) {
+                    }
+                    try {
+                        bottomBitmap?.recycle()
+                    } catch (_: Throwable) {
+                    }
+                }
+            }
+
             if (wantTop && !isValidScreenshotOutputPath(topPath)) {
                 Log.w(TAG, "Rejected invalid top screenshot output path: $topPath")
                 return false
@@ -3997,6 +4043,44 @@ object PrivilegedHelperMain {
                 }
             }
             return allOk
+        }
+
+        private fun captureSingleDisplayToBitmapInternal(logicalDisplayId: Int): Bitmap? {
+            val physId = resolvePhysicalDisplayIdInternal(logicalDisplayId)
+
+            // Tier 1: Native /system/bin/screencap into a private temp file (invisible to MediaStore)
+            val tempDir = File("/data/local/tmp").takeIf { it.isDirectory && it.canWrite() }
+                ?: File(System.getProperty("java.io.tmpdir") ?: "/tmp")
+            var tempFile: File? = null
+            try {
+                tempFile = File.createTempFile("bdsa_sc_${logicalDisplayId}_", ".png", tempDir)
+                if (captureDisplayViaScreencap(logicalDisplayId, physId, tempFile)) {
+                    val opts = BitmapFactory.Options().apply {
+                        inPreferredConfig = Bitmap.Config.ARGB_8888
+                    }
+                    val decoded = BitmapFactory.decodeFile(tempFile.absolutePath, opts)
+                    if (decoded != null) {
+                        return decoded
+                    }
+                }
+            } catch (t: Throwable) {
+                Log.w(TAG, "Screencap bitmap decode failed for display $logicalDisplayId", t)
+            } finally {
+                try {
+                    tempFile?.delete()
+                } catch (_: Throwable) {
+                }
+            }
+
+            // Tier 2: Android 14-16 IWindowManager.captureDisplay(logicalDisplayId, captureArgs, syncListener)
+            captureDisplayBitmapViaWindowManager(logicalDisplayId)?.let { return it }
+
+            // Tier 3: Android 13 SurfaceControl.captureDisplay(DisplayCaptureArgs)
+            if (!physId.isNullOrEmpty()) {
+                captureDisplayBitmapViaSurfaceControl(physId)?.let { return it }
+            }
+
+            return null
         }
 
         private fun captureSingleDisplayToFileInternal(
@@ -4151,36 +4235,39 @@ object PrivilegedHelperMain {
             return false
         }
 
-        private fun captureDisplayViaWindowManager(
-            logicalDisplayId: Int,
-            outFile: File
-        ): Boolean {
-            val wm = windowManagerProxy ?: return false
+        private fun captureDisplayBitmapViaWindowManager(logicalDisplayId: Int): Bitmap? {
+            val wm = windowManagerProxy ?: return null
             return try {
                 val captureArgsBuilderClass = Class.forName("android.window.ScreenCapture\$CaptureArgs\$Builder")
                 val builder = captureArgsBuilderClass.getConstructor().newInstance()
                 val captureArgs = captureArgsBuilderClass.getMethod("build").invoke(builder)
                 val screenCaptureClass = Class.forName("android.window.ScreenCapture")
                 val syncListener = screenCaptureClass.getMethod("createSyncCaptureListener").invoke(null)
-                    ?: return false
+                    ?: return null
                 val captureMethod = wm.javaClass.methods.firstOrNull { m ->
                     m.name == "captureDisplay" && m.parameterTypes.size == 3
-                } ?: return false
+                } ?: return null
                 captureMethod.invoke(wm, logicalDisplayId, captureArgs, syncListener)
-                val buffer = syncListener.javaClass.getMethod("getBuffer").invoke(syncListener) ?: return false
-                val bitmap = buffer.javaClass.getMethod("asBitmap").invoke(buffer) as? Bitmap ?: return false
-                writeBitmapToPngFile(bitmap, outFile)
+                val buffer = syncListener.javaClass.getMethod("getBuffer").invoke(syncListener) ?: return null
+                buffer.javaClass.getMethod("asBitmap").invoke(buffer) as? Bitmap
             } catch (t: Throwable) {
                 Log.w(TAG, "IWindowManager.captureDisplay($logicalDisplayId) fallback failed", t)
-                deleteEmptyFileQuietly(outFile)
-                false
+                null
             }
         }
 
-        private fun captureDisplayViaSurfaceControl(
-            physId: String,
+        private fun captureDisplayViaWindowManager(
+            logicalDisplayId: Int,
             outFile: File
         ): Boolean {
+            val bitmap = captureDisplayBitmapViaWindowManager(logicalDisplayId) ?: run {
+                deleteEmptyFileQuietly(outFile)
+                return false
+            }
+            return writeBitmapToPngFile(bitmap, outFile)
+        }
+
+        private fun captureDisplayBitmapViaSurfaceControl(physId: String): Bitmap? {
             return try {
                 val physIdLong = java.lang.Long.parseUnsignedLong(physId)
                 val scClass = Class.forName("android.view.SurfaceControl")
@@ -4191,7 +4278,7 @@ object PrivilegedHelperMain {
                     val dcClass = loadDisplayControlClassWithJni()
                     dcClass?.getMethod("getPhysicalDisplayToken", Long::class.javaPrimitiveType)
                         ?.invoke(null, physIdLong) as? IBinder
-                } ?: return false
+                } ?: return null
 
                 val buffer = try {
                     val screenCaptureClass = Class.forName("android.window.ScreenCapture")
@@ -4216,17 +4303,26 @@ object PrivilegedHelperMain {
                     val args = builderClass.getMethod("build").invoke(builder)
                     val captureMethod = scClass.methods.firstOrNull { m ->
                         m.name == "captureDisplay" && m.parameterTypes.size == 1
-                    } ?: return false
+                    } ?: return null
                     captureMethod.invoke(null, args)
-                } ?: return false
+                } ?: return null
 
-                val bitmap = buffer.javaClass.getMethod("asBitmap").invoke(buffer) as? Bitmap ?: return false
-                writeBitmapToPngFile(bitmap, outFile)
+                buffer.javaClass.getMethod("asBitmap").invoke(buffer) as? Bitmap
             } catch (t: Throwable) {
                 Log.w(TAG, "SurfaceControl.captureDisplay($physId) fallback failed", t)
-                deleteEmptyFileQuietly(outFile)
-                false
+                null
             }
+        }
+
+        private fun captureDisplayViaSurfaceControl(
+            physId: String,
+            outFile: File
+        ): Boolean {
+            val bitmap = captureDisplayBitmapViaSurfaceControl(physId) ?: run {
+                deleteEmptyFileQuietly(outFile)
+                return false
+            }
+            return writeBitmapToPngFile(bitmap, outFile)
         }
 
         private fun writeBitmapToPngFile(bitmap: Bitmap, outFile: File): Boolean {
@@ -4364,6 +4460,81 @@ object PrivilegedHelperMain {
             loader.loadClass("com.android.server.display.DisplayControl")
         } catch (_: Throwable) {
             null
+        }
+    }
+
+    internal data class DualScreenStitchLayout(
+        val canvasWidth: Int,
+        val canvasHeight: Int,
+        val topLeftX: Int,
+        val topTopY: Int,
+        val bottomLeftX: Int,
+        val bottomTopY: Int
+    )
+
+    internal fun computeDualScreenStitchLayout(
+        topWidth: Int,
+        topHeight: Int,
+        bottomWidth: Int,
+        bottomHeight: Int
+    ): DualScreenStitchLayout {
+        val canvasWidth = maxOf(topWidth, bottomWidth)
+        val canvasHeight = topHeight + bottomHeight
+        return DualScreenStitchLayout(
+            canvasWidth = canvasWidth,
+            canvasHeight = canvasHeight,
+            topLeftX = (canvasWidth - topWidth) / 2,
+            topTopY = 0,
+            bottomLeftX = (canvasWidth - bottomWidth) / 2,
+            bottomTopY = topHeight
+        )
+    }
+
+    internal fun stitchDualScreenBitmaps(topBitmap: Bitmap, bottomBitmap: Bitmap): Bitmap {
+        val layout = computeDualScreenStitchLayout(
+            topWidth = topBitmap.width,
+            topHeight = topBitmap.height,
+            bottomWidth = bottomBitmap.width,
+            bottomHeight = bottomBitmap.height
+        )
+        var topSw: Bitmap? = null
+        var bottomSw: Bitmap? = null
+        val result = Bitmap.createBitmap(
+            layout.canvasWidth,
+            layout.canvasHeight,
+            Bitmap.Config.ARGB_8888
+        )
+        try {
+            val drawTop = if (topBitmap.config == Bitmap.Config.HARDWARE) {
+                topBitmap.copy(Bitmap.Config.ARGB_8888, false)?.also { topSw = it } ?: topBitmap
+            } else {
+                topBitmap
+            }
+            val drawBottom = if (bottomBitmap.config == Bitmap.Config.HARDWARE) {
+                bottomBitmap.copy(Bitmap.Config.ARGB_8888, false)?.also { bottomSw = it } ?: bottomBitmap
+            } else {
+                bottomBitmap
+            }
+            result.eraseColor(Color.BLACK)
+            val canvas = Canvas(result)
+            canvas.drawBitmap(drawTop, layout.topLeftX.toFloat(), layout.topTopY.toFloat(), null)
+            canvas.drawBitmap(drawBottom, layout.bottomLeftX.toFloat(), layout.bottomTopY.toFloat(), null)
+            return result
+        } catch (t: Throwable) {
+            try {
+                result.recycle()
+            } catch (_: Throwable) {
+            }
+            throw t
+        } finally {
+            try {
+                topSw?.recycle()
+            } catch (_: Throwable) {
+            }
+            try {
+                bottomSw?.recycle()
+            } catch (_: Throwable) {
+            }
         }
     }
 

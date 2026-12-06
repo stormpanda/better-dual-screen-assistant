@@ -59,6 +59,7 @@ class SettingsBridgeProvider : ContentProvider() {
         const val METHOD_SET_CPU_FREQ_SCALING = "set_cpu_freq_scaling"
         const val METHOD_SET_TEMP_FAHRENHEIT = "set_temp_fahrenheit"
         const val METHOD_SET_SCREENSHOT_TARGET_MODE = "set_screenshot_target_mode"
+        const val METHOD_SET_SCREENSHOT_COMBINE_BOTH = "set_screenshot_combine_both"
         const val METHOD_SET_PROMOTED_TO_MANAGER = "set_promoted_to_manager"
         const val METHOD_MOVE_ACTIVE_UNIFIED_TILE = "move_active_unified_tile"
         const val METHOD_RESET_QUICK_TILES = "reset_quick_tiles"
@@ -221,6 +222,10 @@ class SettingsBridgeProvider : ContentProvider() {
                     extras?.getInt(EXTRA_INT, SystemSettingsRepository.SCREENSHOT_TARGET_ASK)
                         ?: SystemSettingsRepository.SCREENSHOT_TARGET_ASK
                 )
+                SettingsSnapshot.captureFrom(repo, pluginRegistry).toBundle()
+            }
+            METHOD_SET_SCREENSHOT_COMBINE_BOTH -> {
+                repo.setScreenshotCombineBoth(extras?.getBoolean(EXTRA_BOOL, false) ?: false)
                 SettingsSnapshot.captureFrom(repo, pluginRegistry).toBundle()
             }
             METHOD_SET_PROMOTED_TO_MANAGER -> {

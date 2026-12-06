@@ -696,9 +696,15 @@ class ScreenOverlayManager(
 
     fun performScreenshotWithToast(targetMode: Int) {
         hideAssistantOverlay()
+        val combineBoth = targetMode == SystemSettingsRepository.SCREENSHOT_TARGET_BOTH &&
+            repository.screenshotCombineBoth.value
         mainHandler.postDelayed({
             Thread {
-                val ok = PrivilegedBridge.captureScreenshot(context, targetMode)
+                val ok = PrivilegedBridge.captureScreenshot(
+                    context = context,
+                    targetMode = targetMode,
+                    combineBoth = combineBoth
+                )
                 val msgRes = if (ok) {
                     when (targetMode) {
                         0 -> R.string.toast_screenshot_top_saved
