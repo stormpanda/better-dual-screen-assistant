@@ -928,12 +928,11 @@ class ScreenOverlayManager(
                 context.startActivity(intent, options.toBundle())
             } catch (t: Throwable) {
                 Log.w(TAG, "Direct startActivity on display 0 failed, using root fallback", t)
+                PServerClient.exec(
+                    "am start --display 0 --activity-single-top --activity-exclude-from-recents -n ${context.packageName}/.MainActivity",
+                    wait = false
+                )
             }
-            // Ensure the activity task is moved to Display 0 even if it was already open on Display 4
-            PServerClient.exec(
-                "am start --display 0 --activity-single-top --activity-exclude-from-recents -n ${context.packageName}/.MainActivity",
-                wait = false
-            )
         }
     }
 

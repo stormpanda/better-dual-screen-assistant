@@ -250,4 +250,109 @@ class SettingsBridgeTest {
             com.stormpanda.betterdualscreenassistant.service.AssistantForegroundService.startService(any(), any())
         }
     }
+
+    @Test
+    fun `RemoteSettingsBridge skips eager get_snapshot IPC and lifecycle calls return empty bundles`() {
+        val calledMethods = mutableListOf<String>()
+        val realProvider = Robolectric.buildContentProvider(SettingsBridgeProvider::class.java)
+            .create()
+            .get()
+        val recordingProvider = object : android.content.ContentProvider() {
+            override fun onCreate(): Boolean = true
+            override fun call(
+                method: String,
+                arg: String?,
+                extras: android.os.Bundle?
+            ): android.os.Bundle {
+                calledMethods.add(method)
+                return realProvider.call(method, arg, extras)
+            }
+
+            override fun query(
+                uri: android.net.Uri,
+                projection: Array<out String>?,
+                selection: String?,
+                selectionArgs: Array<out String>?,
+                sortOrder: String?
+            ) = null
+
+            override fun getType(uri: android.net.Uri) = null
+            override fun insert(uri: android.net.Uri, values: android.content.ContentValues?) = null
+            override fun delete(uri: android.net.Uri, selection: String?, selectionArgs: Array<out String>?) = 0
+            override fun update(
+                uri: android.net.Uri,
+                values: android.content.ContentValues?,
+                selection: String?,
+                selectionArgs: Array<out String>?
+            ) = 0
+        }
+        ShadowContentResolver.registerProviderInternal(SettingsBridgeProvider.AUTHORITY, recordingProvider)
+
+        val repo = SystemSettingsRepository.getInstance(context).also { it.register() }
+        repo.setTempFahrenheit(true)
+
+        val bridge = RemoteSettingsBridge(context)
+        assertTrue(
+            "Constructing RemoteSettingsBridge should not call METHOD_GET_SNAPSHOT eagerly, got $calledMethods",
+            calledMethods.isEmpty()
+        )
+
+        val token = 4321
+        bridge.attachClient(token)
+        assertEquals(listOf(SettingsBridgeProvider.METHOD_SUBSCRIBE), calledMethods)
+        assertTrue("attachClient should populate initial snapshot from subscribe", bridge.snapshot.value.tempFahrenheit)
+
+        val uiActiveBundle = realProvider.call(
+            SettingsBridgeProvider.METHOD_SET_SETTINGS_UI_ACTIVE,
+            null,
+            android.os.Bundle().apply {
+                putInt(SettingsBridgeProvider.EXTRA_ACTIVITY_TOKEN, token)
+                putBoolean(SettingsBridgeProvider.EXTRA_BOOL, true)
+            }
+        )
+        assertTrue("setSettingsUiActive should return empty bundle", uiActiveBundle.isEmpty)
+
+        val startedBundle = realProvider.call(
+            SettingsBridgeProvider.METHOD_SET_MAIN_ACTIVITY_STARTED,
+            null,
+            android.os.Bundle().apply {
+                putInt(SettingsBridgeProvider.EXTRA_ACTIVITY_TOKEN, token)
+                putBoolean(SettingsBridgeProvider.EXTRA_BOOL, true)
+            }
+        )
+        assertTrue("setMainActivityStarted should return empty bundle", startedBundle.isEmpty)
+
+        val refreshThemeBundle = realProvider.call(
+            SettingsBridgeProvider.METHOD_REFRESH_MEGINGIARD_THEME,
+            null,
+            null
+        )
+        assertTrue("refreshMegingiardSyncedTheme should return empty bundle", refreshThemeBundle.isEmpty)
+
+        // Empty plugins fast-path encodes to empty string and round-trips cleanly
+        val emptyPluginsBundle = SettingsSnapshot(registeredPlugins = emptyList()).toBundle()
+        assertEquals("", emptyPluginsBundle.getString("snap_registered_plugins_json"))
+        assertEquals(emptyList<RegisteredPlugin>(), SettingsSnapshot.fromBundle(emptyPluginsBundle).registeredPlugins)
+
+        // Clean up singleton repo tokens so subsequent tests start with empty started/active sets
+        realProvider.call(
+            SettingsBridgeProvider.METHOD_SET_SETTINGS_UI_ACTIVE,
+            null,
+            android.os.Bundle().apply {
+                putInt(SettingsBridgeProvider.EXTRA_ACTIVITY_TOKEN, token)
+                putBoolean(SettingsBridgeProvider.EXTRA_BOOL, false)
+            }
+        )
+        realProvider.call(
+            SettingsBridgeProvider.METHOD_SET_MAIN_ACTIVITY_STARTED,
+            null,
+            android.os.Bundle().apply {
+                putInt(SettingsBridgeProvider.EXTRA_ACTIVITY_TOKEN, token)
+                putBoolean(SettingsBridgeProvider.EXTRA_BOOL, false)
+            }
+        )
+
+        bridge.detachClient(token)
+        repo.unregister()
+    }
 }

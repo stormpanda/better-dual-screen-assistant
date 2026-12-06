@@ -134,14 +134,14 @@ class SettingsBridgeProvider : ContentProvider() {
                 val active = extras?.getBoolean(EXTRA_BOOL, false) ?: false
                 val flush = extras?.getBoolean(EXTRA_FLUSH, true) ?: true
                 repo.setSettingsUiActive(token, active, flushIfInactive = flush)
-                SettingsSnapshot.captureFrom(repo, pluginRegistry).toBundle()
+                Bundle()
             }
             METHOD_SET_MAIN_ACTIVITY_STARTED -> {
                 val token = extras?.getInt(EXTRA_ACTIVITY_TOKEN, 0) ?: 0
                 val started = extras?.getBoolean(EXTRA_BOOL, false) ?: false
                 val flush = extras?.getBoolean(EXTRA_FLUSH, true) ?: true
                 repo.setMainActivityStarted(token, started, flushIfStopped = flush)
-                SettingsSnapshot.captureFrom(repo, pluginRegistry).toBundle()
+                Bundle()
             }
             METHOD_REFRESH_ALL -> {
                 repo.refreshAll()
@@ -149,7 +149,7 @@ class SettingsBridgeProvider : ContentProvider() {
             }
             METHOD_REFRESH_MEGINGIARD_THEME -> {
                 repo.refreshMegingiardSyncedTheme()
-                SettingsSnapshot.captureFrom(repo, pluginRegistry).toBundle()
+                Bundle()
             }
             METHOD_REFRESH_CLUSTER_TUNE -> {
                 repo.refreshClusterTuneInstalled()

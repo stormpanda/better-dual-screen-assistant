@@ -323,7 +323,7 @@ fun GamepadCategoryTile(
     val isAutoSelectSuppressed = LocalSuppressCategoryAutoSelect.current
     val inputModeManager = LocalInputModeManager.current
 
-    val animatedBg by animateColorAsState(
+    val animatedBgState = animateColorAsState(
         targetValue =
             when {
                 selected && isFocused -> colors.accent.copy(alpha = GS_SIDEBAR_SELECTED_FOCUSED_ALPHA)
@@ -333,7 +333,7 @@ fun GamepadCategoryTile(
             },
         label = "catBg",
     )
-    val animatedBorderColor by animateColorAsState(
+    val animatedBorderColorState = animateColorAsState(
         targetValue = if (isFocused) colors.accent else Color.Transparent,
         label = "catBorder",
     )
@@ -370,14 +370,14 @@ fun GamepadCategoryTile(
                 .drawBehind {
                     val cornerRadius = CornerRadius(GS_SIDEBAR_CORNER.toPx())
                     drawRoundRect(
-                        color = animatedBg,
+                        color = animatedBgState.value,
                         cornerRadius = cornerRadius,
                     )
                     if (isFocused) {
                         val stroke = GS_FOCUS_STROKE_WIDTH.toPx()
                         val half = stroke / 2f
                         drawRoundRect(
-                            color = animatedBorderColor,
+                            color = animatedBorderColorState.value,
                             topLeft = Offset(half, half),
                             size = Size(size.width - stroke, size.height - stroke),
                             cornerRadius = cornerRadius,
@@ -587,12 +587,15 @@ fun GamepadTwoPaneScaffold(
     }
 
     val bringIntoViewSpec = rememberGamepadBringIntoViewSpec()
+    val currentTransferFocusToDeck by rememberUpdatedState(transferFocusToDeck)
+    val currentOnRecordFocusedKey by rememberUpdatedState(onRecordFocusedKey)
+    val currentOnRemoveFocusedKey by rememberUpdatedState(onRemoveFocusedKey)
 
-    CompositionLocalProvider(
-        LocalActiveCategoryRequester provides activeCategoryRequester,
-        LocalFirstContentRequester provides firstContentRequester,
-        LocalTransferFocusToDeck provides transferFocusToDeck,
-        LocalDeckBackInterceptor provides { interceptor, active ->
+    val stableTransferFocusToDeck: () -> Unit = remember {
+        { currentTransferFocusToDeck() }
+    }
+    val deckBackInterceptor: ((() -> Boolean, Boolean) -> Unit) = remember(backInterceptors) {
+        { interceptor, active ->
             if (active) {
                 if (!backInterceptors.contains(interceptor)) {
                     backInterceptors.add(interceptor)
@@ -600,28 +603,54 @@ fun GamepadTwoPaneScaffold(
             } else {
                 backInterceptors.remove(interceptor)
             }
-        },
-        LocalBreadcrumbConsumer provides { newCrumbs -> registeredBreadcrumbs = newCrumbs },
-        LocalLastFocusedDeckTracker provides { key, req ->
+        }
+    }
+    val breadcrumbConsumer: ((List<String>) -> Unit) = remember {
+        { newCrumbs ->
+            if (registeredBreadcrumbs != newCrumbs) {
+                registeredBreadcrumbs = newCrumbs
+            }
+        }
+    }
+    val lastFocusedDeckTracker: ((Any, FocusRequester) -> Unit) = remember(activeDeckCardRequesters, savedFocusKeyByDepth) {
+        { key, req ->
             activeDeckCardRequesters[key] = req
             if (hasInitializedFocus) {
                 savedFocusKeyByDepth[currentDepth] = key
-                onRecordFocusedKey?.invoke(currentDepth, key)
+                currentOnRecordFocusedKey?.invoke(currentDepth, key)
             }
-        },
-        LocalDeckCardRegistry provides { key, req ->
+        }
+    }
+    val deckCardRegistry: ((Any, FocusRequester?) -> Unit) = remember(activeDeckCardRequesters) {
+        { key, req ->
             if (req != null) {
                 activeDeckCardRequesters[key] = req
             } else {
                 activeDeckCardRequesters.remove(key)
             }
-        },
-        LocalResetLastFocusedTracker provides {
+        }
+    }
+    val resetLastFocusedTracker: () -> Unit = remember(savedFocusKeyByDepth) {
+        {
             savedFocusKeyByDepth.remove(currentDepth)
-            onRemoveFocusedKey?.invoke(currentDepth)
-        },
+            currentOnRemoveFocusedKey?.invoke(currentDepth)
+        }
+    }
+    val suppressCategoryAutoSelect: () -> Boolean = remember(suppressAutoSelectRef) {
+        { suppressAutoSelectRef.value }
+    }
+
+    CompositionLocalProvider(
+        LocalActiveCategoryRequester provides activeCategoryRequester,
+        LocalFirstContentRequester provides firstContentRequester,
+        LocalTransferFocusToDeck provides stableTransferFocusToDeck,
+        LocalDeckBackInterceptor provides deckBackInterceptor,
+        LocalBreadcrumbConsumer provides breadcrumbConsumer,
+        LocalLastFocusedDeckTracker provides lastFocusedDeckTracker,
+        LocalDeckCardRegistry provides deckCardRegistry,
+        LocalResetLastFocusedTracker provides resetLastFocusedTracker,
         LocalSidebarFocusEnabled provides !isCustomBackActive,
-        LocalSuppressCategoryAutoSelect provides { suppressAutoSelectRef.value },
+        LocalSuppressCategoryAutoSelect provides suppressCategoryAutoSelect,
         LocalBringIntoViewSpec provides bringIntoViewSpec,
     ) {
         val effectiveNavKey = navigationKey ?: isCustomBackActive
@@ -741,7 +770,6 @@ fun GamepadTwoPaneScaffold(
         }
 
         val currentIsCustomBackActive by rememberUpdatedState(isCustomBackActive)
-        val currentTransferFocusToDeck by rememberUpdatedState(transferFocusToDeck)
 
         LaunchedEffect(Unit) {
             PrimaryOverlayInputBridge.focusRecoveryEvents.collect { keyCode ->

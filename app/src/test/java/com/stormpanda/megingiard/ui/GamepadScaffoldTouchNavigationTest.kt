@@ -1052,6 +1052,118 @@ class GamepadScaffoldTouchNavigationTest {
         assertNotNull(findNodeWithTextOrNull(activity, "Permission is hereby granted, free of charge"))
     }
 
+    @Test
+    fun `GamepadTwoPaneScaffold keeps CompositionLocals stable across focus moves without re-running back interceptor effects`() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        activeControllers.add(controller)
+        val activity = controller.get()
+
+        var backInterceptorEffectRuns = 0
+        var siblingCardRecomposeCount = 0
+        val recordedKeys = mutableMapOf<Int, String>()
+
+        activity.setContent {
+            val colors = paletteFor(ThemeMode.DARK)
+            CompositionLocalProvider(LocalAppColors provides colors) {
+                MaterialTheme(colorScheme = colorSchemeFor(colors)) {
+                    var selectedCategory by remember { mutableStateOf(TestCategory.GENERAL) }
+                    GamepadTwoPaneScaffold(
+                        scrollableDeck = false,
+                        navigationKey = emptyList<TestSubPage>(),
+                        categoryKey = selectedCategory,
+                        savedFocusKeys = recordedKeys,
+                        onRecordFocusedKey = remember(recordedKeys) {
+                            { depth, key ->
+                                if (key is String) {
+                                    recordedKeys[depth] = key
+                                }
+                            }
+                        },
+                        onRemoveFocusedKey = remember(recordedKeys) {
+                            { depth -> recordedKeys.remove(depth) }
+                        },
+                        sidebarContent = {
+                            TestCategory.entries.forEach { cat ->
+                                GamepadCategoryTile(
+                                    title = cat.title,
+                                    icon = cat.icon,
+                                    selected = selectedCategory == cat,
+                                    onClick = { selectedCategory = cat }
+                                )
+                            }
+                        },
+                        content = {
+                            GamepadDeck(title = selectedCategory.title) {
+                                val deckBackInterceptor = LocalDeckBackInterceptor.current
+                                androidx.compose.runtime.DisposableEffect(deckBackInterceptor) {
+                                    backInterceptorEffectRuns++
+                                    onDispose { }
+                                }
+                                GamepadToggleCard(
+                                    title = "Card One",
+                                    checked = true,
+                                    onCheckedChange = {},
+                                    itemKey = "card_one",
+                                    modifier = Modifier.firstDeckItem()
+                                )
+                                GamepadToggleCard(
+                                    title = "Card Two",
+                                    checked = false,
+                                    onCheckedChange = {},
+                                    itemKey = "card_two"
+                                )
+                                GamepadChoiceCard(
+                                    title = "Card Three",
+                                    selectedText = "Option A",
+                                    onPrevious = {},
+                                    onNext = {},
+                                    itemKey = "card_three"
+                                )
+                                // Unrelated sibling observer that should not recompose on focus moves between cards 1 & 2
+                                androidx.compose.runtime.SideEffect {
+                                    siblingCardRecomposeCount++
+                                }
+                            }
+                        }
+                    )
+                }
+            }
+        }
+
+        idleCompose(activity, 250)
+        // Enter deck onto Card One
+        sendKey(activity, KeyEvent.KEYCODE_DPAD_RIGHT)
+        idleCompose(activity, 150)
+        assertEquals("card_one", recordedKeys[0])
+
+        val effectsAfterInitialFocus = backInterceptorEffectRuns
+        val recomposesAfterInitialFocus = siblingCardRecomposeCount
+
+        // Move focus down to Card Two and Card Three, then back up to Card One
+        sendKey(activity, KeyEvent.KEYCODE_DPAD_DOWN)
+        idleCompose(activity, 150)
+        assertEquals("card_two", recordedKeys[0])
+
+        sendKey(activity, KeyEvent.KEYCODE_DPAD_DOWN)
+        idleCompose(activity, 150)
+        assertEquals("card_three", recordedKeys[0])
+
+        sendKey(activity, KeyEvent.KEYCODE_DPAD_UP)
+        idleCompose(activity, 150)
+        assertEquals("card_two", recordedKeys[0])
+
+        assertEquals(
+            "LocalDeckBackInterceptor must remain referentially stable across focus moves",
+            effectsAfterInitialFocus,
+            backInterceptorEffectRuns
+        )
+        assertEquals(
+            "Moving focus between cards must not recompose the entire deck",
+            recomposesAfterInitialFocus,
+            siblingCardRecomposeCount
+        )
+    }
+
     private fun resetSystemSettingsRepositorySingleton() {
         try {
             val field = SystemSettingsRepository::class.java.getDeclaredField("instance").apply {

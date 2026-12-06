@@ -193,12 +193,38 @@ import com.stormpanda.megingiard.AppLog
 import com.stormpanda.megingiard.update.AppReleaseInfo
 import com.stormpanda.megingiard.update.UpdateManager
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 class MainActivity : ComponentActivity() {
     private lateinit var settingsBridge: SettingsBridge
+    private var lastReportedUiActive: Boolean = false
+    private var hasPendingUiDeactivateFlush: Boolean = false
+
+    private fun reportSettingsUiActive(active: Boolean, flushIfInactive: Boolean = true) {
+        if (!::settingsBridge.isInitialized) return
+        if (active) {
+            if (lastReportedUiActive) return
+            lastReportedUiActive = true
+            hasPendingUiDeactivateFlush = false
+            settingsBridge.setSettingsUiActive(
+                activityToken = System.identityHashCode(this),
+                active = true,
+                flushIfInactive = flushIfInactive
+            )
+        } else {
+            if (!lastReportedUiActive && (!flushIfInactive || !hasPendingUiDeactivateFlush)) return
+            lastReportedUiActive = false
+            hasPendingUiDeactivateFlush = !flushIfInactive
+            settingsBridge.setSettingsUiActive(
+                activityToken = System.identityHashCode(this),
+                active = false,
+                flushIfInactive = flushIfInactive
+            )
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(
@@ -220,7 +246,6 @@ class MainActivity : ComponentActivity() {
         settingsBridge = SettingsBridge.create(applicationContext).also {
             it.attachClient(System.identityHashCode(this))
         }
-        ensureOverlayStateForDisplay()
 
         setContent {
             val snapshot by settingsBridge.snapshot.collectAsState()
@@ -294,20 +319,17 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        settingsBridge.setSettingsUiActive(System.identityHashCode(this), active = true)
-        settingsBridge.refreshMegingiardSyncedTheme()
-        settingsBridge.refreshClusterTuneInstalled()
+        reportSettingsUiActive(active = true)
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) {
             if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-                settingsBridge.setSettingsUiActive(System.identityHashCode(this), active = true)
+                reportSettingsUiActive(active = true)
             }
         } else {
-            settingsBridge.setSettingsUiActive(
-                activityToken = System.identityHashCode(this),
+            reportSettingsUiActive(
                 active = false,
                 flushIfInactive = !isChangingConfigurations
             )
@@ -317,8 +339,7 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         val token = System.identityHashCode(this)
         val flush = !isChangingConfigurations
-        settingsBridge.setSettingsUiActive(
-            activityToken = token,
+        reportSettingsUiActive(
             active = false,
             flushIfInactive = flush
         )
@@ -428,8 +449,7 @@ class MainActivity : ComponentActivity() {
         val token = System.identityHashCode(this)
         val flush = !isChangingConfigurations
         if (::settingsBridge.isInitialized) {
-            settingsBridge.setSettingsUiActive(
-                activityToken = token,
+            reportSettingsUiActive(
                 active = false,
                 flushIfInactive = flush
             )
@@ -599,11 +619,11 @@ private fun BetterDualScreenSettingsScreen(bridge: SettingsBridge) {
 
     var selectedCategory by rememberSaveable { mutableStateOf(LauncherCategory.GENERAL) }
     var subPageStack by rememberSaveable { mutableStateOf<List<LauncherSubPage>>(emptyList()) }
-    var savedDeckFocusKeys by rememberSaveable(
-        stateSaver = listSaver<Map<Int, String>, Any>(
+    val savedDeckFocusKeys = rememberSaveable(
+        saver = listSaver<MutableMap<Int, String>, Any>(
             save = { map -> map.entries.flatMap { (depth, key) -> listOf(depth, key) } },
             restore = { flat ->
-                buildMap {
+                mutableMapOf<Int, String>().apply {
                     var i = 0
                     while (i + 1 < flat.size) {
                         val depth = flat[i] as? Int
@@ -616,7 +636,7 @@ private fun BetterDualScreenSettingsScreen(bridge: SettingsBridge) {
                 }
             }
         )
-    ) { mutableStateOf(emptyMap()) }
+    ) { mutableMapOf() }
     val currentSubPage = subPageStack.lastOrNull()
     var isVisualReorderGridActive by remember { mutableStateOf(false) }
 
@@ -642,16 +662,27 @@ private fun BetterDualScreenSettingsScreen(bridge: SettingsBridge) {
         }
     }
 
+    var resumeRefreshJob by remember { mutableStateOf<Job?>(null) }
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                bridge.refreshAll()
-                bridge.refreshPlugins()
-                scope.launch { refreshStatus() }
+                resumeRefreshJob?.cancel()
+                resumeRefreshJob = scope.launch(Dispatchers.IO) {
+                    bridge.refreshAll()
+                    bridge.refreshPlugins()
+                    val (pAvail, sEnabled) = bridge.queryDiagnosticStatus()
+                    withContext(Dispatchers.Main) {
+                        pServerAvailable = pAvail
+                        stockDisabled = !sEnabled
+                    }
+                }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+        onDispose {
+            resumeRefreshJob?.cancel()
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
     }
 
     val categoryList = remember {
@@ -762,14 +793,16 @@ private fun BetterDualScreenSettingsScreen(bridge: SettingsBridge) {
                 navigationKey = subPageStack,
                 categoryKey = selectedCategory,
                 savedFocusKeys = savedDeckFocusKeys,
-                onRecordFocusedKey = { depth, key ->
-                    if (key is String && savedDeckFocusKeys[depth] != key) {
-                        savedDeckFocusKeys = savedDeckFocusKeys + (depth to key)
+                onRecordFocusedKey = remember(savedDeckFocusKeys) {
+                    { depth, key ->
+                        if (key is String && savedDeckFocusKeys[depth] != key) {
+                            savedDeckFocusKeys[depth] = key
+                        }
                     }
                 },
-                onRemoveFocusedKey = { depth ->
-                    if (depth in savedDeckFocusKeys) {
-                        savedDeckFocusKeys = savedDeckFocusKeys - depth
+                onRemoveFocusedKey = remember(savedDeckFocusKeys) {
+                    { depth ->
+                        savedDeckFocusKeys.remove(depth)
                     }
                 },
                 sidebarContent = {
@@ -956,14 +989,18 @@ private fun BetterDualScreenSettingsScreen(bridge: SettingsBridge) {
                                                     bridge.setPluginEnabled(pkg, enabled)
                                                 },
                                                 onRescanPlugins = {
-                                                    val count = bridge.refreshPlugins()
-                                                    DialogToastManager.show(
-                                                        context.resources.getQuantityString(
-                                                            R.plurals.settings_plugins_rescan_toast,
-                                                            count,
-                                                            count
+                                                    scope.launch {
+                                                        val count = withContext(Dispatchers.IO) {
+                                                            bridge.refreshPlugins()
+                                                        }
+                                                        DialogToastManager.show(
+                                                            context.resources.getQuantityString(
+                                                                R.plurals.settings_plugins_rescan_toast,
+                                                                count,
+                                                                count
+                                                            )
                                                         )
-                                                    )
+                                                    }
                                                 }
                                             )
                                         }
