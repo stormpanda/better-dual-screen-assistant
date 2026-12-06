@@ -172,6 +172,25 @@ class ScreenOverlayManager(
             dualScreenMode: Int,
             bottomDisplayId: Int
         ): Int = if (dualScreenMode == 2) bottomDisplayId else TOP_DISPLAY_ID
+
+        internal fun computeEffectiveBlurBehindRadiusPx(
+            transparencyPercent: Int,
+            blurRadius: Int,
+            widthPx: Int,
+            heightPx: Int
+        ): Int {
+            val clampedTransparency = transparencyPercent.coerceIn(
+                SystemSettingsRepository.OVERLAY_TRANSPARENCY_MIN_PERCENT,
+                SystemSettingsRepository.OVERLAY_TRANSPARENCY_MAX_PERCENT
+            )
+            val clampedBlur = blurRadius.coerceIn(
+                SystemSettingsRepository.OVERLAY_BLUR_MIN_RADIUS,
+                SystemSettingsRepository.OVERLAY_BLUR_MAX_RADIUS
+            )
+            if (clampedTransparency <= 0 || clampedBlur <= 0) return 0
+            val scale = computeOverlayNormalizedDensity(widthPx, heightPx)
+            return (clampedBlur * scale).roundToInt().coerceAtLeast(1)
+        }
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -183,6 +202,7 @@ class ScreenOverlayManager(
 
     private var assistantView: ComposeView? = null
     private var assistantLifecycle: OverlayLifecycleOwner? = null
+    private var assistantLayoutParams: WindowManager.LayoutParams? = null
     private var exitingAssistantView: ComposeView? = null
     private var exitingAssistantLifecycle: OverlayLifecycleOwner? = null
     @Volatile
@@ -406,7 +426,13 @@ class ScreenOverlayManager(
             val lp = createAssistantOverlayLayoutParams(
                 width = realSize.x,
                 height = realSize.y,
-                useLocalFocusMode = currentProfile.useLocalFocusMode
+                useLocalFocusMode = currentProfile.useLocalFocusMode,
+                blurBehindRadiusPx = computeEffectiveBlurBehindRadiusPx(
+                    transparencyPercent = repository.overlayTransparencyPercent.value,
+                    blurRadius = repository.overlayBlurRadius.value,
+                    widthPx = realSize.x,
+                    heightPx = realSize.y
+                )
             )
 
             try {
@@ -426,6 +452,7 @@ class ScreenOverlayManager(
                 }
                 assistantView = composeView
                 assistantLifecycle = lifecycleOwner
+                assistantLayoutParams = lp
                 isAssistantShowing = true
                 PrivilegedBridge.setFpsTrackingActive(true)
                 val pluginRegistry = PluginRegistry.getInstance(context)
@@ -457,6 +484,7 @@ class ScreenOverlayManager(
             val lifecycle = assistantLifecycle
             assistantView = null
             assistantLifecycle = null
+            assistantLayoutParams = null
             isAssistantShowing = false
             PluginRegistry.getInstance(context).setOverlayShowing(false)
             telemetryMonitor.stop()
@@ -1133,11 +1161,41 @@ class ScreenOverlayManager(
         }
     }
 
+    fun updateAssistantOverlayBackdrop(transparencyPercent: Int, blurRadius: Int) {
+        mainHandler.post {
+            if (!isAssistantShowing) return@post
+            val view = assistantView ?: return@post
+            val lp = assistantLayoutParams ?: return@post
+            val nextBlurPx = computeEffectiveBlurBehindRadiusPx(
+                transparencyPercent = transparencyPercent,
+                blurRadius = blurRadius,
+                widthPx = lp.width,
+                heightPx = lp.height
+            )
+            val hasBlurFlag = (lp.flags and WindowManager.LayoutParams.FLAG_BLUR_BEHIND) != 0
+            val wantsBlurFlag = nextBlurPx > 0
+            if (lp.blurBehindRadius == nextBlurPx && hasBlurFlag == wantsBlurFlag) return@post
+            lp.flags = if (wantsBlurFlag) {
+                lp.flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND
+            } else {
+                lp.flags and WindowManager.LayoutParams.FLAG_BLUR_BEHIND.inv()
+            }
+            lp.blurBehindRadius = nextBlurPx
+            try {
+                getWindowManagerForDisplay(bottomDisplayId)?.updateViewLayout(view, lp)
+            } catch (t: Throwable) {
+                Log.w(TAG, "Failed to update assistant overlay blur", t)
+            }
+        }
+    }
+
     internal fun createAssistantOverlayLayoutParams(
         width: Int,
         height: Int,
-        useLocalFocusMode: Boolean
+        useLocalFocusMode: Boolean,
+        blurBehindRadiusPx: Int = 0
     ): WindowManager.LayoutParams {
+        val clampedBlurPx = blurBehindRadiusPx.coerceAtLeast(0)
         @Suppress("DEPRECATION")
         var overlayFlags = WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
             WindowManager.LayoutParams.FLAG_FULLSCREEN or
@@ -1145,6 +1203,9 @@ class ScreenOverlayManager(
             WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM
         if (useLocalFocusMode) {
             overlayFlags = overlayFlags or WindowManager.LayoutParams.FLAG_LOCAL_FOCUS_MODE
+        }
+        if (clampedBlurPx > 0) {
+            overlayFlags = overlayFlags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND
         }
         return WindowManager.LayoutParams(
             width,
@@ -1157,6 +1218,7 @@ class ScreenOverlayManager(
             softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
             windowAnimations = R.style.tcc_anim
             fitInsetsTypes = 0
+            blurBehindRadius = clampedBlurPx
             layoutInDisplayCutoutMode =
                 WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         }

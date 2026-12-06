@@ -1377,4 +1377,66 @@ object BdsaIcons {
         }.build()
     }
 
+    val Opacity: ImageVector by lazy {
+        ImageVector.Builder(name = "Rounded.Opacity", defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f, autoMirror = false).apply {
+            path(fill = SolidColor(Color.Black), fillAlpha = 1.0f, strokeAlpha = 1.0f, strokeLineWidth = 1.0f, strokeLineCap = StrokeCap.Butt, strokeLineJoin = StrokeJoin.Bevel, strokeLineMiter = 1.0f, pathFillType = PathFillType.NonZero) {
+                moveTo(17.66f, 8.0f)
+                lineToRelative(-4.95f, -4.94f)
+                curveToRelative(-0.39f, -0.39f, -1.02f, -0.39f, -1.41f, 0.0f)
+                lineTo(6.34f, 8.0f)
+                curveTo(4.78f, 9.56f, 4.0f, 11.64f, 4.0f, 13.64f)
+                reflectiveCurveToRelative(0.78f, 4.11f, 2.34f, 5.67f)
+                reflectiveCurveToRelative(3.61f, 2.35f, 5.66f, 2.35f)
+                reflectiveCurveToRelative(4.1f, -0.79f, 5.66f, -2.35f)
+                reflectiveCurveTo(20.0f, 15.64f, 20.0f, 13.64f)
+                reflectiveCurveTo(19.22f, 9.56f, 17.66f, 8.0f)
+                close()
+                moveTo(6.0f, 14.0f)
+                curveToRelative(0.01f, -2.0f, 0.62f, -3.27f, 1.76f, -4.4f)
+                lineTo(12.0f, 5.27f)
+                lineToRelative(4.24f, 4.38f)
+                curveTo(17.38f, 10.77f, 17.99f, 12.0f, 18.0f, 14.0f)
+                horizontalLineTo(6.0f)
+                close()
+            }
+        }.build()
+    }
+
+    val BlurOn: ImageVector by lazy {
+        ImageVector.Builder(name = "Rounded.BlurOn", defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f, autoMirror = false).apply {
+            fun addCircle(cx: Float, cy: Float, r: Float) {
+                path(fill = SolidColor(Color.Black), fillAlpha = 1.0f, strokeAlpha = 1.0f, strokeLineWidth = 1.0f, strokeLineCap = StrokeCap.Butt, strokeLineJoin = StrokeJoin.Bevel, strokeLineMiter = 1.0f, pathFillType = PathFillType.NonZero) {
+                    moveTo(cx - r, cy)
+                    arcToRelative(r, r, 0f, true, true, r * 2f, 0f)
+                    arcToRelative(r, r, 0f, true, true, -r * 2f, 0f)
+                    close()
+                }
+            }
+            addCircle(6f, 6f, 1f)
+            addCircle(6f, 10f, 1f)
+            addCircle(6f, 14f, 1f)
+            addCircle(6f, 18f, 1f)
+            addCircle(10f, 6f, 1f)
+            addCircle(10f, 10f, 1.5f)
+            addCircle(10f, 14f, 1.5f)
+            addCircle(10f, 18f, 1f)
+            addCircle(14f, 6f, 1f)
+            addCircle(14f, 10f, 1.5f)
+            addCircle(14f, 14f, 1.5f)
+            addCircle(14f, 18f, 1f)
+            addCircle(18f, 6f, 1f)
+            addCircle(18f, 10f, 1f)
+            addCircle(18f, 14f, 1f)
+            addCircle(18f, 18f, 1f)
+            addCircle(10f, 2.5f, 0.5f)
+            addCircle(14f, 2.5f, 0.5f)
+            addCircle(10f, 21.5f, 0.5f)
+            addCircle(14f, 21.5f, 0.5f)
+            addCircle(2.5f, 10f, 0.5f)
+            addCircle(2.5f, 14f, 0.5f)
+            addCircle(21.5f, 10f, 0.5f)
+            addCircle(21.5f, 14f, 0.5f)
+        }.build()
+    }
+
 }

@@ -1757,4 +1757,34 @@ class SystemSettingsRepositoryTest {
         )
         secondRepo.unregister()
     }
+
+    @Test
+    fun `overlay transparency and blur persist and clamp to configured bounds`() {
+        val firstRepo = SystemSettingsRepository(context)
+        assertEquals(0, firstRepo.overlayTransparencyPercent.value)
+        assertEquals(0, firstRepo.overlayBlurRadius.value)
+
+        firstRepo.setOverlayTransparencyPercent(150)
+        firstRepo.setOverlayBlurRadius(999)
+        assertEquals(
+            SystemSettingsRepository.OVERLAY_TRANSPARENCY_MAX_PERCENT,
+            firstRepo.overlayTransparencyPercent.value
+        )
+        assertEquals(
+            SystemSettingsRepository.OVERLAY_BLUR_MAX_RADIUS,
+            firstRepo.overlayBlurRadius.value
+        )
+
+        firstRepo.setOverlayTransparencyPercent(-10)
+        firstRepo.setOverlayBlurRadius(-5)
+        assertEquals(0, firstRepo.overlayTransparencyPercent.value)
+        assertEquals(0, firstRepo.overlayBlurRadius.value)
+
+        firstRepo.setOverlayTransparencyPercent(55)
+        firstRepo.setOverlayBlurRadius(24)
+
+        val secondRepo = SystemSettingsRepository(context)
+        assertEquals(55, secondRepo.overlayTransparencyPercent.value)
+        assertEquals(24, secondRepo.overlayBlurRadius.value)
+    }
 }

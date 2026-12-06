@@ -557,4 +557,144 @@ class ScreenOverlayManagerTest {
         assertFalse(ctx1 === ctxAfterLocale)
         assertFalse(wm1 === wmAfterLocale)
     }
+
+    @Test
+    fun `computeEffectiveBlurBehindRadiusPx returns zero when opaque or disabled and scales per display`() {
+        assertEquals(
+            0,
+            ScreenOverlayManager.computeEffectiveBlurBehindRadiusPx(
+                transparencyPercent = 0,
+                blurRadius = 30,
+                widthPx = 1240,
+                heightPx = 1080
+            )
+        )
+        assertEquals(
+            0,
+            ScreenOverlayManager.computeEffectiveBlurBehindRadiusPx(
+                transparencyPercent = 50,
+                blurRadius = 0,
+                widthPx = 1240,
+                heightPx = 1080
+            )
+        )
+        // AYN Thor 1240x1080 -> 1.5x normalized density (20 * 1.5 = 30px, 50 * 1.5 = 75px)
+        assertEquals(
+            30,
+            ScreenOverlayManager.computeEffectiveBlurBehindRadiusPx(
+                transparencyPercent = 50,
+                blurRadius = 20,
+                widthPx = 1240,
+                heightPx = 1080
+            )
+        )
+        assertEquals(
+            75,
+            ScreenOverlayManager.computeEffectiveBlurBehindRadiusPx(
+                transparencyPercent = 50,
+                blurRadius = 999,
+                widthPx = 1240,
+                heightPx = 1080
+            )
+        )
+        // Retroid Pocket Duo 1280x960 -> 4/3x normalized density (30 * 4/3 = 40px)
+        assertEquals(
+            40,
+            ScreenOverlayManager.computeEffectiveBlurBehindRadiusPx(
+                transparencyPercent = 40,
+                blurRadius = 30,
+                widthPx = 1280,
+                heightPx = 960
+            )
+        )
+    }
+
+    @Test
+    fun `createAssistantOverlayLayoutParams toggles FLAG_BLUR_BEHIND and blurBehindRadius without NO_LIMITS or DIM_BEHIND`() {
+        val manager = ScreenOverlayManager(
+            context = context,
+            repository = mockRepository,
+            telemetryMonitor = mockTelemetryMonitor,
+            overviewProxyClient = mockOverviewProxyClient
+        )
+
+        val noBlurLp = manager.createAssistantOverlayLayoutParams(
+            width = 1240,
+            height = 1080,
+            useLocalFocusMode = true,
+            blurBehindRadiusPx = 0
+        )
+        assertEquals(0, noBlurLp.flags and WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+        assertEquals(0, noBlurLp.flags and WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+        assertEquals(0, noBlurLp.flags and WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS)
+        assertEquals(0, noBlurLp.blurBehindRadius)
+
+        val blurredLp = manager.createAssistantOverlayLayoutParams(
+            width = 1240,
+            height = 1080,
+            useLocalFocusMode = true,
+            blurBehindRadiusPx = 36
+        )
+        assertTrue((blurredLp.flags and WindowManager.LayoutParams.FLAG_BLUR_BEHIND) != 0)
+        assertEquals(0, blurredLp.flags and WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+        assertEquals(0, blurredLp.flags and WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS)
+        assertEquals(36, blurredLp.blurBehindRadius)
+    }
+
+    @Test
+    fun `updateAssistantOverlayBackdrop updates active overlay layout params and skips redundant updates`() {
+        DeviceProfile.testOverride = DeviceProfile.AYN_THOR
+        val manager = ScreenOverlayManager(
+            context = context,
+            repository = mockRepository,
+            telemetryMonitor = mockTelemetryMonitor,
+            overviewProxyClient = mockOverviewProxyClient
+        )
+
+        val mockWm = mockk<WindowManager>(relaxed = true)
+        val dummyView = androidx.compose.ui.platform.ComposeView(context)
+        val lp = manager.createAssistantOverlayLayoutParams(
+            width = 1240,
+            height = 1080,
+            useLocalFocusMode = true,
+            blurBehindRadiusPx = 0
+        )
+
+        fun setField(name: String, value: Any?) {
+            ScreenOverlayManager::class.java.getDeclaredField(name).apply {
+                isAccessible = true
+            }.set(manager, value)
+        }
+        @Suppress("UNCHECKED_CAST")
+        val wmCache = ScreenOverlayManager::class.java.getDeclaredField("windowManagerCache").apply {
+            isAccessible = true
+        }.get(manager) as MutableMap<Int, WindowManager>
+        wmCache[DeviceProfile.AYN_THOR.bottomDisplayId] = mockWm
+        val localeField = ScreenOverlayManager::class.java.getDeclaredField("cachedLocaleTags").apply {
+            isAccessible = true
+        }
+        localeField.set(manager, context.resources.configuration.locales.toLanguageTags())
+        setField("assistantView", dummyView)
+        setField("assistantLayoutParams", lp)
+        setField("isAssistantShowing", true)
+
+        // Enable 50% transparency + 20 blur -> 30px on Thor (1.5x)
+        manager.updateAssistantOverlayBackdrop(transparencyPercent = 50, blurRadius = 20)
+        ShadowLooper.idleMainLooper()
+        assertTrue((lp.flags and WindowManager.LayoutParams.FLAG_BLUR_BEHIND) != 0)
+        assertEquals(30, lp.blurBehindRadius)
+        verify(exactly = 1) { mockWm.updateViewLayout(dummyView, lp) }
+
+        // Identical effective blur -> no redundant updateViewLayout
+        manager.updateAssistantOverlayBackdrop(transparencyPercent = 60, blurRadius = 20)
+        ShadowLooper.idleMainLooper()
+        verify(exactly = 1) { mockWm.updateViewLayout(dummyView, lp) }
+
+        // Returning to 0% transparency clears FLAG_BLUR_BEHIND and sets radius to 0
+        manager.updateAssistantOverlayBackdrop(transparencyPercent = 0, blurRadius = 20)
+        ShadowLooper.idleMainLooper()
+        assertEquals(0, lp.flags and WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+        assertEquals(0, lp.blurBehindRadius)
+        verify(exactly = 2) { mockWm.updateViewLayout(dummyView, lp) }
+    }
 }

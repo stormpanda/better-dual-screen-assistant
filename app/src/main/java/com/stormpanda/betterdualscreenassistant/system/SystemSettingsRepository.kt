@@ -133,6 +133,12 @@ class SystemSettingsRepository(private val context: Context) {
         const val PREF_APP_THEME_MODE = "app_theme_mode"
         const val PREF_UI_LOOK_MODE = "ui_look_mode"
         const val PREF_RETROID_READABILITY_BOOST = "retroid_readability_boost"
+        const val PREF_OVERLAY_TRANSPARENCY_PERCENT = "overlay_transparency_percent"
+        const val PREF_OVERLAY_BLUR_RADIUS = "overlay_blur_radius"
+        const val OVERLAY_TRANSPARENCY_MIN_PERCENT = 0
+        const val OVERLAY_TRANSPARENCY_MAX_PERCENT = 100
+        const val OVERLAY_BLUR_MIN_RADIUS = 0
+        const val OVERLAY_BLUR_MAX_RADIUS = 50
         const val PREF_CUSTOM_ACCENT_ARGB = "custom_accent_argb"
         const val PREF_SYNCED_MEGINGIARD_OPTION_ID = "synced_megingiard_option_id"
         const val PREF_SYNCED_MEGINGIARD_ACCENT_ARGB = "synced_megingiard_accent_argb"
@@ -411,6 +417,18 @@ class SystemSettingsRepository(private val context: Context) {
         prefs.getBoolean(PREF_RETROID_READABILITY_BOOST, true)
     )
     val retroidReadabilityBoost: StateFlow<Boolean> = _retroidReadabilityBoost.asStateFlow()
+
+    private val _overlayTransparencyPercent = MutableStateFlow(
+        prefs.getInt(PREF_OVERLAY_TRANSPARENCY_PERCENT, OVERLAY_TRANSPARENCY_MIN_PERCENT)
+            .coerceIn(OVERLAY_TRANSPARENCY_MIN_PERCENT, OVERLAY_TRANSPARENCY_MAX_PERCENT)
+    )
+    val overlayTransparencyPercent: StateFlow<Int> = _overlayTransparencyPercent.asStateFlow()
+
+    private val _overlayBlurRadius = MutableStateFlow(
+        prefs.getInt(PREF_OVERLAY_BLUR_RADIUS, OVERLAY_BLUR_MIN_RADIUS)
+            .coerceIn(OVERLAY_BLUR_MIN_RADIUS, OVERLAY_BLUR_MAX_RADIUS)
+    )
+    val overlayBlurRadius: StateFlow<Int> = _overlayBlurRadius.asStateFlow()
 
     private val _customAccentArgb = MutableStateFlow(
         prefs.getInt(PREF_CUSTOM_ACCENT_ARGB, DEFAULT_MEGINGIARD_ACCENT_ARGB)
@@ -1965,6 +1983,26 @@ class SystemSettingsRepository(private val context: Context) {
     fun setRetroidReadabilityBoost(enabled: Boolean) {
         _retroidReadabilityBoost.value = enabled
         prefs.edit().putBoolean(PREF_RETROID_READABILITY_BOOST, enabled).apply()
+    }
+
+    fun setOverlayTransparencyPercent(percent: Int) {
+        val normalized = percent.coerceIn(
+            OVERLAY_TRANSPARENCY_MIN_PERCENT,
+            OVERLAY_TRANSPARENCY_MAX_PERCENT
+        )
+        if (_overlayTransparencyPercent.value == normalized) return
+        _overlayTransparencyPercent.value = normalized
+        prefs.edit().putInt(PREF_OVERLAY_TRANSPARENCY_PERCENT, normalized).apply()
+    }
+
+    fun setOverlayBlurRadius(radius: Int) {
+        val normalized = radius.coerceIn(
+            OVERLAY_BLUR_MIN_RADIUS,
+            OVERLAY_BLUR_MAX_RADIUS
+        )
+        if (_overlayBlurRadius.value == normalized) return
+        _overlayBlurRadius.value = normalized
+        prefs.edit().putInt(PREF_OVERLAY_BLUR_RADIUS, normalized).apply()
     }
 
     fun setCustomAccentArgb(argb: Int) {

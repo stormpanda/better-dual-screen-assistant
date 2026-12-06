@@ -102,6 +102,8 @@ class SettingsBridgeTest {
             themeMode = AppThemeOption.VALHALLA.id,
             uiLookMode = 2,
             retroidReadabilityBoost = false,
+            overlayTransparencyPercent = 45,
+            overlayBlurRadius = 20,
             customAccentArgb = 0xFF112233.toInt(),
             injectOsTheme = true,
             syncedMegingiardOption = AppThemeOption.AURORA,
@@ -153,15 +155,21 @@ class SettingsBridgeTest {
         bridge.setThemeMode(AppThemeOption.AURORA.id)
         bridge.setRememberLastTab(false)
         bridge.setScreenshotCombineBoth(true)
+        bridge.setOverlayTransparencyPercent(50)
+        bridge.setOverlayBlurRadius(25)
 
         assertTrue(repo.tempFahrenheit.value)
         assertEquals(AppThemeOption.AURORA.id, repo.themeMode.value)
         assertFalse(repo.rememberLastTab.value)
         assertTrue(repo.screenshotCombineBoth.value)
+        assertEquals(50, repo.overlayTransparencyPercent.value)
+        assertEquals(25, repo.overlayBlurRadius.value)
         assertTrue(bridge.snapshot.value.tempFahrenheit)
         assertEquals(AppThemeOption.AURORA.id, bridge.snapshot.value.themeMode)
         assertFalse(bridge.snapshot.value.rememberLastTab)
         assertTrue(bridge.snapshot.value.screenshotCombineBoth)
+        assertEquals(50, bridge.snapshot.value.overlayTransparencyPercent)
+        assertEquals(25, bridge.snapshot.value.overlayBlurRadius)
 
         // Mutations originating directly in the main-process repo push to the remote subscriber
         repo.setShowEditButton(false)

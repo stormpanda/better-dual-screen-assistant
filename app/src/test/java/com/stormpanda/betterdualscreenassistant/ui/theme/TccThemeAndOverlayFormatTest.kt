@@ -741,4 +741,49 @@ class TccThemeAndOverlayFormatTest {
             assertTrue("Missing shortLabelRes for $pref", pref.shortLabelRes != 0)
         }
     }
+
+    @Test
+    fun `OverlayBackdropSpec computes independent background and card opacity and clamps bounds`() {
+        val opaque = OverlayBackdropSpec.fromSettings(transparencyPercent = 0, blurRadius = 0)
+        assertEquals(0, opaque.transparencyPercent)
+        assertEquals(0, opaque.blurRadius)
+        assertEquals(1f, opaque.backgroundAlpha, 0.0001f)
+        assertEquals(1f, opaque.cardAlpha, 0.0001f)
+        assertEquals(0, opaque.backgroundBlurRadius)
+        assertEquals(0, opaque.cardBlurRadius)
+
+        // At 50% transparency, background is 50% opaque and cards sit on top at 50% opaque -> 75% composited
+        val half = OverlayBackdropSpec.fromSettings(transparencyPercent = 50, blurRadius = 25)
+        assertEquals(50, half.transparencyPercent)
+        assertEquals(25, half.blurRadius)
+        assertEquals(0.5f, half.backgroundAlpha, 0.0001f)
+        assertEquals(0.5f, half.cardAlpha, 0.0001f)
+        val compositedCardOpacity = half.cardAlpha + half.backgroundAlpha * (1f - half.cardAlpha)
+        assertEquals(0.75f, compositedCardOpacity, 0.0001f)
+        assertEquals(25, half.backgroundBlurRadius)
+        assertEquals(25, half.cardBlurRadius)
+
+        val clear = OverlayBackdropSpec.fromSettings(transparencyPercent = 100, blurRadius = 50)
+        assertEquals(0f, clear.backgroundAlpha, 0.0001f)
+        assertEquals(0f, clear.cardAlpha, 0.0001f)
+        assertEquals(50, clear.backgroundBlurRadius)
+        assertEquals(50, clear.cardBlurRadius)
+
+        // Out-of-range values clamp cleanly
+        val clampedLow = OverlayBackdropSpec.fromSettings(transparencyPercent = -20, blurRadius = -10)
+        assertEquals(0, clampedLow.transparencyPercent)
+        assertEquals(0, clampedLow.blurRadius)
+        assertEquals(1f, clampedLow.backgroundAlpha, 0.0001f)
+        assertEquals(1f, clampedLow.cardAlpha, 0.0001f)
+
+        val clampedHigh = OverlayBackdropSpec.fromSettings(transparencyPercent = 250, blurRadius = 999)
+        assertEquals(
+            com.stormpanda.betterdualscreenassistant.system.SystemSettingsRepository.OVERLAY_TRANSPARENCY_MAX_PERCENT,
+            clampedHigh.transparencyPercent
+        )
+        assertEquals(
+            com.stormpanda.betterdualscreenassistant.system.SystemSettingsRepository.OVERLAY_BLUR_MAX_RADIUS,
+            clampedHigh.blurRadius
+        )
+    }
 }

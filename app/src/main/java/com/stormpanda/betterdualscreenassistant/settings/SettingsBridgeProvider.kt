@@ -66,6 +66,8 @@ class SettingsBridgeProvider : ContentProvider() {
         const val METHOD_SET_THEME_MODE = "set_theme_mode"
         const val METHOD_SET_UI_LOOK_MODE = "set_ui_look_mode"
         const val METHOD_SET_RETROID_READABILITY_BOOST = "set_retroid_readability_boost"
+        const val METHOD_SET_OVERLAY_TRANSPARENCY = "set_overlay_transparency"
+        const val METHOD_SET_OVERLAY_BLUR = "set_overlay_blur"
         const val METHOD_SET_CUSTOM_ACCENT_ARGB = "set_custom_accent_argb"
         const val METHOD_SET_INJECT_OS_THEME = "set_inject_os_theme"
         const val METHOD_SET_QUICK_TILE_ENABLED = "set_quick_tile_enabled"
@@ -253,6 +255,20 @@ class SettingsBridgeProvider : ContentProvider() {
             }
             METHOD_SET_RETROID_READABILITY_BOOST -> {
                 repo.setRetroidReadabilityBoost(extras?.getBoolean(EXTRA_BOOL, true) ?: true)
+                SettingsSnapshot.captureFrom(repo, pluginRegistry).toBundle()
+            }
+            METHOD_SET_OVERLAY_TRANSPARENCY -> {
+                repo.setOverlayTransparencyPercent(
+                    extras?.getInt(EXTRA_INT, SystemSettingsRepository.OVERLAY_TRANSPARENCY_MIN_PERCENT)
+                        ?: SystemSettingsRepository.OVERLAY_TRANSPARENCY_MIN_PERCENT
+                )
+                SettingsSnapshot.captureFrom(repo, pluginRegistry).toBundle()
+            }
+            METHOD_SET_OVERLAY_BLUR -> {
+                repo.setOverlayBlurRadius(
+                    extras?.getInt(EXTRA_INT, SystemSettingsRepository.OVERLAY_BLUR_MIN_RADIUS)
+                        ?: SystemSettingsRepository.OVERLAY_BLUR_MIN_RADIUS
+                )
                 SettingsSnapshot.captureFrom(repo, pluginRegistry).toBundle()
             }
             METHOD_SET_CUSTOM_ACCENT_ARGB -> {

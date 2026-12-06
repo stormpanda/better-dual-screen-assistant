@@ -24,6 +24,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import com.stormpanda.betterdualscreenassistant.R
 import com.stormpanda.betterdualscreenassistant.system.DeviceProfile
+import com.stormpanda.betterdualscreenassistant.system.SystemSettingsRepository
 import java.util.Locale
 
 private const val LUMINANCE_CONTRAST_THRESHOLD = 0.45f
@@ -651,6 +652,45 @@ private val NiflheimDuskPalette = buildMegingiardPalette(
 )
 
 val LocalTccColors = compositionLocalOf { PureBlackTccPalette }
+
+@Immutable
+data class OverlayBackdropSpec(
+    val transparencyPercent: Int = SystemSettingsRepository.OVERLAY_TRANSPARENCY_MIN_PERCENT,
+    val blurRadius: Int = SystemSettingsRepository.OVERLAY_BLUR_MIN_RADIUS,
+    val backgroundAlpha: Float = 1f,
+    val cardAlpha: Float = 1f,
+    val backgroundBlurRadius: Int = SystemSettingsRepository.OVERLAY_BLUR_MIN_RADIUS,
+    val cardBlurRadius: Int = SystemSettingsRepository.OVERLAY_BLUR_MIN_RADIUS
+) {
+    companion object {
+        val Opaque = OverlayBackdropSpec()
+
+        fun fromSettings(
+            transparencyPercent: Int,
+            blurRadius: Int
+        ): OverlayBackdropSpec {
+            val clampedTransparency = transparencyPercent.coerceIn(
+                SystemSettingsRepository.OVERLAY_TRANSPARENCY_MIN_PERCENT,
+                SystemSettingsRepository.OVERLAY_TRANSPARENCY_MAX_PERCENT
+            )
+            val clampedBlur = blurRadius.coerceIn(
+                SystemSettingsRepository.OVERLAY_BLUR_MIN_RADIUS,
+                SystemSettingsRepository.OVERLAY_BLUR_MAX_RADIUS
+            )
+            val opacity = (100 - clampedTransparency) / 100f
+            return OverlayBackdropSpec(
+                transparencyPercent = clampedTransparency,
+                blurRadius = clampedBlur,
+                backgroundAlpha = opacity,
+                cardAlpha = opacity,
+                backgroundBlurRadius = clampedBlur,
+                cardBlurRadius = clampedBlur
+            )
+        }
+    }
+}
+
+val LocalOverlayBackdropSpec = compositionLocalOf { OverlayBackdropSpec.Opaque }
 
 fun resolveTccPalette(
     option: AppThemeOption,
