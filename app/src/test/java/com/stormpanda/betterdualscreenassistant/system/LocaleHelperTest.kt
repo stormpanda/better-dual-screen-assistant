@@ -90,11 +90,13 @@ class LocaleHelperTest {
         every { mockContext.getSystemService(LocaleManager::class.java) } returns mockLocaleManager
         every { mockLocaleManager.applicationLocales } returnsMany listOf(
             LocaleList.forLanguageTags("zh-TW"),
-            LocaleList.forLanguageTags("ru")
+            LocaleList.forLanguageTags("ru"),
+            LocaleList.forLanguageTags("ko")
         )
 
         assertEquals(AppLanguage.TRADITIONAL_CHINESE, LocaleHelper.currentLanguage(mockContext))
         assertEquals(AppLanguage.RUSSIAN, LocaleHelper.currentLanguage(mockContext))
+        assertEquals(AppLanguage.KOREAN, LocaleHelper.currentLanguage(mockContext))
 
         LocaleHelper.applyLanguage(mockContext, AppLanguage.SYSTEM)
         verify(exactly = 1) {
@@ -114,6 +116,11 @@ class LocaleHelperTest {
         LocaleHelper.applyLanguage(mockContext, AppLanguage.RUSSIAN)
         verify(exactly = 1) {
             mockLocaleManager.applicationLocales = LocaleList.forLanguageTags("ru")
+        }
+
+        LocaleHelper.applyLanguage(mockContext, AppLanguage.KOREAN)
+        verify(exactly = 1) {
+            mockLocaleManager.applicationLocales = LocaleList.forLanguageTags("ko")
         }
     }
 }

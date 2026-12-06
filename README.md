@@ -79,7 +79,7 @@ Full functional and technical documentation is available in [`docs/`](docs/):
   - **Theme Palettes**: Choose between **Stock** (`Follow System`, `Light`, `Dark`), **Built-in Custom Palettes** (including customizable dark/OLED palettes with accent presets and a **Custom HSV Color Picker**, plus curated fixed color themes), or **Sync with Megingiard** (silently revealed when Megingiard is installed on the device).
   - **Inject Theme Colors into OS**: Generates a 221-color Android 13–16 dynamic semantic Monet `FabricatedOverlay` set (preserving full Quick Settings accent saturation) to theme Android SystemUI, Quick Settings, Notifications, Settings, and Material You apps system-wide.
 - **Localization, Plugins, Updates & Licenses**:
-  - **Per-App Language Switcher**: Switch between `System Default`, `English`, `繁體中文 (台灣)` (Traditional Chinese), and `Русский` (Russian) directly in General Settings via Android's `LocaleManager`.
+  - **Per-App Language Switcher**: Switch between `System Default`, `English`, `繁體中文 (台灣)` (Traditional Chinese), `Русский` (Russian), and `한국어` (Korean) directly in General Settings via Android's `LocaleManager`.
   - **Plugins Category**: View installed third-party BDSA plugins, check API compatibility, rescan packages, open plugin configuration screens, or jump to Android App Info.
   - **Updates Tab**: Automatic 24-hour GitHub Release checks (with an in-app update banner), manual **Check for Updates**, and one-tap **Add to Obtainium** deep-link setup.
   - **Promote to Manager**: Optional toggle in General Settings (*"Good job, assistant! You get a promotion!"*) that renames the app across the launcher and UI to **Better Dual Screen Manager**.

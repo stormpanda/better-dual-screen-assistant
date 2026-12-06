@@ -106,6 +106,7 @@
     <string name="dialog_screen_target_top">위 화면</string>
     <string name="dialog_screen_target_bottom">아래 화면</string>
     <string name="dialog_screen_target_both">양쪽 화면</string>
+    <string name="dialog_screenshot_combine_both">양쪽 화면 합치기</string>
     <string name="dialog_screenshot_set_as_default">기본값으로 설정</string>
     <string name="dialog_screen_record_title">화면 녹화</string>
     <string name="dialog_screen_record_internal_audio">게임 내부 소리</string>
@@ -280,6 +281,8 @@
     <string name="settings_screenshot_top">위 화면</string>
     <string name="settings_screenshot_bottom">아래 화면</string>
     <string name="settings_screenshot_both">양쪽 화면</string>
+    <string name="settings_screenshot_combine_both_title">듀얼 화면 통합 스크린샷</string>
+    <string name="settings_screenshot_combine_both_desc">양쪽 화면을 캡처할 때 파일 두 개 대신 위아래로 합친 하나의 이미지로 저장</string>
     <string name="settings_show_edit_button_title">오버레이 편집 버튼 표시</string>
     <string name="settings_show_edit_button_desc">하단 바에 편집 버튼 표시 (오버레이를 띄운 채 위 화면에서 설정 열기)</string>
     <string name="settings_show_tasks_button_title">오버레이 작업 버튼 표시</string>
@@ -489,7 +492,7 @@
     </plurals>
     <string name="settings_plugins_meta_no_supported_tiles">%1$s에서 지원하는 토글이 없습니다</string>
     <string name="settings_plugins_incompatible_title">호환되지 않는 플러그인 (API v%1$d)</string>
-    <string name="settings_plugins_incompatible_desc">이 플러그인은 BDSA 플러그인 API v%1$d용이지만, 현재 빌드는 API v%2$d가 필요합니다. 플러그인이나 BDSA를 업데이트하세요.</string>
+    <string name="settings_plugins_incompatible_desc">이 플러그인은 BDSA 플러그인 API v%1$d용이지만, 현재 빌드에는 API v%2$d 버전이 필요합니다. 플러그인이나 BDSA를 업데이트하세요.</string>
     <string name="settings_plugins_configure_title">%1$s 설정</string>
     <string name="settings_plugins_configure_desc">플러그인 설정 화면 열기</string>
     <string name="settings_plugins_action_configure">설정</string>
