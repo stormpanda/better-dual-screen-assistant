@@ -65,7 +65,7 @@ Before making any file edits, commits, or preparing a Pull Request, **check whet
   `<type>[optional scope]: <description>`
   - Allowed types: `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `revert`.
   - Keep the description imperative, concise, and lowercase after the prefix (e.g., `fix: handle AYN button short/long-press state machine and add slide-up overlay animation`).
-- **Always Propose a Commit Message**: Whenever you finish a task that modifies tracked or new project files (and haven't already committed them as part of the request), always end your response with a **Proposed commit message** formatted as a Conventional Commit inside a fenced code block.
+- **Auto-Commit Locally (Do Not Push)**: Whenever you finish a task that modifies tracked or new project files, automatically stage your changes and create a local Conventional Commit (never push unless explicitly asked by the user).
 
 ---
 
