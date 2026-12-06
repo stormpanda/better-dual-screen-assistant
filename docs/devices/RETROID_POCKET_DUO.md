@@ -64,7 +64,8 @@ The **Retroid Pocket Duo** (`sun` / `CQ7790S`) is a clamshell dual-screen Androi
 | **System RAM** | `ActivityManager.getMemoryInfo()` | `8 GB` / `12 GB` LPDDR5 SKU configurations |
 | **Battery Current** | `/sys/class/power_supply/battery/current_now` | `µA` (also exposes USB-PD `usb` and `ucsi-source-psy-*` power supplies) |
 | **Battery Voltage** | `/sys/class/power_supply/battery/voltage_now` | `µV` (`Watts = A * V` mapped onto bidirectional `-20W..+25W` ring gauge) |
-| **Bypass Charging** | `Settings.System["is_charging_separation"]` | **Supported** (`0` = Disabled, `1` = Enabled) |
+| **Bypass Charging** | `Settings.System["is_charging_separation"]` | **Supported** (`0` = Disabled, `1` = Enabled; BDSA automatically switches `charging_limit_power_limit` from `1` 5V → `0` 9V while enabled and restores it on disable) |
+| **Charging Power Limit (5V / 9V)** | `Settings.System["charging_limit_power_limit"]` | **Supported** (`0` = 9V, `1` = 5V; handled by `com.ro.settings.trigger.b` via `/sys/class/qcom-battery/force_5v` & `soh_protect`) |
 | **80% Charge Limit** | `Settings.System["percent_80_charge_limit"]` | **Supported** (`0` = Disabled, `1` = Enabled) |
 
 ---
@@ -204,6 +205,7 @@ The **Retroid Pocket Duo** (`sun` / `CQ7790S`) is a clamshell dual-screen Androi
 | **Joystick RGB Ambient Light & Slider** | **No** | — | Hidden via `supportsAmbientLight = false` |
 | **Double-Tap HOME (Prevent Accidental Home)** | **No** | — | Hidden via `supportsPreventAccidentalHome = false` |
 | **Bypass Charging & 80% Limit** | **Yes** | `is_charging_separation`, `percent_80_charge_limit` | Both supported in hardware |
+| **Charging Power Limit (5V / 9V)** | **Yes** | `charging_limit_power_limit` (`0` = 9V, `1` = 5V) | Backed by `com.ro.settings.trigger.b` (`force_5v` & `soh_protect`); auto-switched to 9V during Charging Separation |
 | **OS Monet Theme Injection** | **Yes** | `FabricatedOverlay("com.android.shell", "os_theme")` | Verified live on Android 16 `OverlayManagerService` |
 | **Default Native `TccUiLook`** | — | **`TccUiLook.RETROID`** (`Retroid Pixel`) | Can also switch live to `TccUiLook.AYN` (`AYN Smooth`) |
 

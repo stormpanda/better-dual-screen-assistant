@@ -93,6 +93,9 @@ class SystemSettingsRepository(private val context: Context) {
         const val KEY_FLIP_BUTTON_LAYOUT = "flip_button_layout"
         const val KEY_NO_CREATE_GAMEPAD_LAYOUT = "no_create_gamepad_button_layout"
         const val KEY_CHARGING_SEPARATION = "is_charging_separation"
+        const val KEY_CHARGING_LIMIT_POWER_LIMIT = "charging_limit_power_limit"
+        const val CHARGING_POWER_LIMIT_9V = 0
+        const val CHARGING_POWER_LIMIT_5V = 1
         const val KEY_VIBRATE_ON = "vibrate_on"
         const val KEY_JOYSTICK_LIGHT_ENABLED = "joystick_light_enabled"
         const val KEY_FORCE_LANDSCAPE = "force_landscape"
@@ -153,6 +156,8 @@ class SystemSettingsRepository(private val context: Context) {
         const val PREF_SAVED_DUAL_SCREEN_FOCUS_LOCK = "saved_dual_screen_focus_lock"
         const val PREF_SAVED_ENABLE_SYSTEM_KEY_FOCUS_LOCK = "saved_enable_system_key_focus_lock"
         const val PREF_SINGLE_SCREEN_FOCUS_OVERRIDE_ACTIVE = "single_screen_focus_override_active"
+        const val PREF_CHARGING_SEPARATION_9V_OVERRIDE_ACTIVE = "charging_separation_9v_override_active"
+        const val PREF_SAVED_CHARGING_POWER_LIMIT = "saved_charging_power_limit"
         const val PREF_SAVED_DUAL_SCREEN_IME_PIN_MODE = "saved_dual_screen_ime_pin_mode"
         const val PREF_KEYGUARD_SAVED_IME_PIN_MODE = "keyguard_saved_ime_pin_mode"
         const val PREF_LAST_UNLOCKED_IME_PIN_MODE = "last_unlocked_ime_pin_mode"
@@ -379,6 +384,8 @@ class SystemSettingsRepository(private val context: Context) {
     // Charging Separation (Direct Power Supply): false = 0, true = 1
     private val _chargingSeparation = MutableStateFlow(getInt(KEY_CHARGING_SEPARATION, 0) == 1)
     val chargingSeparation: StateFlow<Boolean> = _chargingSeparation.asStateFlow()
+    private val chargingPowerLimitLock = Any()
+    private var lastObservedChargingSeparation: Boolean = _chargingSeparation.value
 
     // Vibration: false = 0, true = 1
     private val _vibrateOn = MutableStateFlow(getInt(KEY_VIBRATE_ON, 1) == 1)
@@ -623,12 +630,22 @@ class SystemSettingsRepository(private val context: Context) {
     private val settingsObserver = object : ContentObserver(mainHandler) {
         override fun onChange(selfChange: Boolean, uri: Uri?) {
             val lastSegment = uri?.lastPathSegment
+            if (lastSegment == KEY_CHARGING_LIMIT_POWER_LIMIT) {
+                onChargingPowerLimitSettingChanged()
+                return
+            }
             if (!isDeviceInteractive()) {
                 if (lastSegment == KEY_DUAL_SCREEN_DISPLAY_MODE) {
                     refreshAll(
                         refreshDisplayBrightness = false,
                         refreshMegingiardTheme = false
                     )
+                    return
+                }
+                if (lastSegment == KEY_CHARGING_SEPARATION) {
+                    val enabled = getInt(KEY_CHARGING_SEPARATION, 0) == 1
+                    _chargingSeparation.value = enabled
+                    syncChargingPowerLimitForSeparation(enabled)
                     return
                 }
                 pendingSettingsRefreshOnWake = true
@@ -1016,6 +1033,7 @@ class SystemSettingsRepository(private val context: Context) {
             add(KEY_FAN_SPEED)
             add(KEY_TEMP_ABXY_LAYOUT_MODE)
             add(KEY_CHARGING_SEPARATION)
+            add(KEY_CHARGING_LIMIT_POWER_LIMIT)
             add(KEY_VIBRATE_ON)
             add(KEY_JOYSTICK_LIGHT_ENABLED)
             add(KEY_FORCE_LANDSCAPE)
@@ -1218,7 +1236,9 @@ class SystemSettingsRepository(private val context: Context) {
         _fanMode.value = getInt(KEY_FAN_MODE, 4)
         _fanSpeed.value = getInt(KEY_FAN_SPEED, 50)
         _controllerStyle.value = getInt(KEY_TEMP_ABXY_LAYOUT_MODE, 1)
-        _chargingSeparation.value = getInt(KEY_CHARGING_SEPARATION, 0) == 1
+        val currentChargingSeparation = getInt(KEY_CHARGING_SEPARATION, 0) == 1
+        _chargingSeparation.value = currentChargingSeparation
+        syncChargingPowerLimitForSeparation(currentChargingSeparation)
         _vibrateOn.value = getInt(KEY_VIBRATE_ON, 1) == 1
         _ambientLightEnabled.value = readAmbientLightState()
         _forceLandscape.value = getInt(KEY_FORCE_LANDSCAPE, 1) == 1
@@ -1834,6 +1854,59 @@ class SystemSettingsRepository(private val context: Context) {
         val next = !_chargingSeparation.value
         PrivilegedBridge.putSystemSettingInt(context, KEY_CHARGING_SEPARATION, if (next) 1 else 0)
         _chargingSeparation.value = next
+        syncChargingPowerLimitForSeparation(next)
+    }
+
+    private fun syncChargingPowerLimitForSeparation(enabled: Boolean) {
+        synchronized(chargingPowerLimitLock) {
+            val previous = lastObservedChargingSeparation
+            lastObservedChargingSeparation = enabled
+            val overrideActive = prefs.getBoolean(PREF_CHARGING_SEPARATION_9V_OVERRIDE_ACTIVE, false)
+            if (enabled) {
+                if (!previous && !overrideActive) {
+                    val currentLimit = getInt(KEY_CHARGING_LIMIT_POWER_LIMIT, CHARGING_POWER_LIMIT_9V)
+                    if (currentLimit != CHARGING_POWER_LIMIT_9V) {
+                        prefs.edit()
+                            .putInt(PREF_SAVED_CHARGING_POWER_LIMIT, currentLimit)
+                            .putBoolean(PREF_CHARGING_SEPARATION_9V_OVERRIDE_ACTIVE, true)
+                            .apply()
+                        PrivilegedBridge.putSystemSettingInt(
+                            context,
+                            KEY_CHARGING_LIMIT_POWER_LIMIT,
+                            CHARGING_POWER_LIMIT_9V
+                        )
+                    }
+                }
+            } else if (overrideActive) {
+                val savedLimit = prefs.getInt(PREF_SAVED_CHARGING_POWER_LIMIT, CHARGING_POWER_LIMIT_9V)
+                prefs.edit()
+                    .putBoolean(PREF_CHARGING_SEPARATION_9V_OVERRIDE_ACTIVE, false)
+                    .apply()
+                val currentLimit = getInt(KEY_CHARGING_LIMIT_POWER_LIMIT, CHARGING_POWER_LIMIT_9V)
+                if (currentLimit != savedLimit) {
+                    PrivilegedBridge.putSystemSettingInt(
+                        context,
+                        KEY_CHARGING_LIMIT_POWER_LIMIT,
+                        savedLimit
+                    )
+                }
+            }
+        }
+    }
+
+    private fun onChargingPowerLimitSettingChanged() {
+        synchronized(chargingPowerLimitLock) {
+            if (!prefs.getBoolean(PREF_CHARGING_SEPARATION_9V_OVERRIDE_ACTIVE, false)) return
+            val isSeparationActive = getInt(KEY_CHARGING_SEPARATION, 0) == 1
+            val currentPowerLimit = getInt(KEY_CHARGING_LIMIT_POWER_LIMIT, CHARGING_POWER_LIMIT_9V)
+            if (isSeparationActive && currentPowerLimit != CHARGING_POWER_LIMIT_9V) {
+                // User manually changed charging mode while Charging Separation is active —
+                // respect their manual choice and clear pending restore.
+                prefs.edit()
+                    .putBoolean(PREF_CHARGING_SEPARATION_9V_OVERRIDE_ACTIVE, false)
+                    .apply()
+            }
+        }
     }
 
     fun toggleVibrate() {

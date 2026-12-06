@@ -300,7 +300,7 @@ If a display is blanked (`brightness = -1.0f`) when the user presses the physica
 ### 6.1 ContentObservers & Broadcast Synchronization
 
 The repository registers listeners across five system channels:
-1. **`Settings.System` & `Settings.Global` `ContentObserver`s**: Watches all 20+ AYN and Android settings URIs (display mode, focus lock, brightness, secondary volume, performance mode, fan mode, controller style, charging separation, 80% charge limit, trigger mode, vibration, force landscape, DND, airplane mode, etc.).
+1. **`Settings.System` & `Settings.Global` `ContentObserver`s**: Watches all 20+ AYN and Android settings URIs (display mode, focus lock, brightness, secondary volume, performance mode, fan mode, controller style, charging separation, charging power limit `charging_limit_power_limit`, 80% charge limit, trigger mode, vibration, force landscape, DND, airplane mode, etc.).
 2. **`Megingiard` Theme `ContentObserver`**: Watches `content://com.stormpanda.megingiard.provider/theme` and `content://com.stormpanda.megingiard.debug.provider/theme` (`notifyForDescendants = true`) for zero-latency cross-app theme synchronization.
 3. **`SharedPreferences.OnSharedPreferenceChangeListener`**: Watches `better_dsa_prefs` for companion app settings and tile order changes.
 4. **System BroadcastReceiver**: Listens for `android.media.VOLUME_CHANGED_ACTION`, `WifiManager.WIFI_STATE_CHANGED_ACTION`, `BluetoothAdapter.ACTION_STATE_CHANGED`, `NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED`, `Intent.ACTION_AIRPLANE_MODE_CHANGED`, `Intent.ACTION_CONFIGURATION_CHANGED`, and `com.ro.external.request.light.adj.action`.

@@ -64,7 +64,8 @@ The **AYN Thor** (`kalama`) is a clamshell dual-AMOLED Android gaming handheld p
 | **System RAM** | `ActivityManager.getMemoryInfo()` | `8 GB` / `12 GB` / `16 GB` LPDDR5x SKU configurations |
 | **Battery Current** | `/sys/class/power_supply/battery/current_now` | `µA` (negative while charging, positive while discharging; computed as `(currentNowUa / 1_000_000f) * (voltageNowUv / 1_000_000f)` in `TelemetryMonitor`) |
 | **Battery Voltage** | `/sys/class/power_supply/battery/voltage_now` | `µV` (`Watts` mapped onto bidirectional `-20W..+25W` ring gauge) |
-| **Bypass Charging** | `Settings.System["is_charging_separation"]` | **Supported** (`0` = Disabled, `1` = Enabled) |
+| **Bypass Charging** | `Settings.System["is_charging_separation"]` | **Supported** (`0` = Disabled, `1` = Enabled; BDSA automatically switches `charging_limit_power_limit` from `1` 5V → `0` 9V while enabled and restores it on disable) |
+| **Charging Power Limit (5V / 9V)** | `Settings.System["charging_limit_power_limit"]` | **Supported** (`0` = 9V, `1` = 5V; handled by `com.ro.settings.trigger.b` via `/sys/class/qcom-battery/force_5v` & `soh_protect`) |
 | **80% Charge Limit** | `Settings.System["percent_80_charge_limit"]` | **Supported** (`0` = Disabled, `1` = Enabled) |
 
 ---
@@ -204,6 +205,7 @@ The **AYN Thor** (`kalama`) is a clamshell dual-AMOLED Android gaming handheld p
 | **Joystick RGB Ambient Light & Slider** | **Yes** | `joystick_light_enabled`, `led_light_brightness_percent`, `sys.light.curr.is.show` | Enables **Ambient Light** quick tile & 4th **Stick LED** slider |
 | **Double-Tap HOME (Prevent Accidental Home)** | **Yes** | `prevent_press_home_accidentally` | Requires double-tapping HOME when enabled |
 | **Bypass Charging & 80% Limit** | **Yes** | `is_charging_separation`, `percent_80_charge_limit` | Both supported in hardware |
+| **Charging Power Limit (5V / 9V)** | **Yes** | `charging_limit_power_limit` (`0` = 9V, `1` = 5V) | Backed by `com.ro.settings.trigger.b` (`force_5v` & `soh_protect`); auto-switched to 9V during Charging Separation |
 | **OS Monet Theme Injection** | **Yes** | `FabricatedOverlay("com.android.shell", "os_theme")` | Dynamic 221-color Material 3 Monet resource table |
 | **Default Native `TccUiLook`** | — | **`TccUiLook.AYN`** (`AYN Smooth`) | Can also switch live to `TccUiLook.RETROID` (`Retroid Pixel`) |
 

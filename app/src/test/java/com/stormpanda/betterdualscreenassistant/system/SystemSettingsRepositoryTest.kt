@@ -1525,4 +1525,236 @@ class SystemSettingsRepositoryTest {
         assertTrue(castExecutor.allowsCoreThreadTimeOut())
         repo.unregister()
     }
+
+    @Test
+    fun `toggleChargingSeparation switches 5V charging to 9V and restores 5V when disabled`() {
+        Settings.System.putInt(context.contentResolver, SystemSettingsRepository.KEY_CHARGING_SEPARATION, 0)
+        Settings.System.putInt(
+            context.contentResolver,
+            SystemSettingsRepository.KEY_CHARGING_LIMIT_POWER_LIMIT,
+            SystemSettingsRepository.CHARGING_POWER_LIMIT_5V
+        )
+        val repo = SystemSettingsRepository(context)
+        repo.register()
+
+        // Enable Charging Separation -> switches 5V (1) to 9V (0)
+        repo.toggleChargingSeparation()
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        assertTrue(repo.chargingSeparation.value)
+        assertEquals(
+            1,
+            Settings.System.getInt(context.contentResolver, SystemSettingsRepository.KEY_CHARGING_SEPARATION, -1)
+        )
+        assertEquals(
+            SystemSettingsRepository.CHARGING_POWER_LIMIT_9V,
+            Settings.System.getInt(context.contentResolver, SystemSettingsRepository.KEY_CHARGING_LIMIT_POWER_LIMIT, -1)
+        )
+
+        // Disable Charging Separation -> restores 5V (1)
+        repo.toggleChargingSeparation()
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        assertFalse(repo.chargingSeparation.value)
+        assertEquals(
+            0,
+            Settings.System.getInt(context.contentResolver, SystemSettingsRepository.KEY_CHARGING_SEPARATION, -1)
+        )
+        assertEquals(
+            SystemSettingsRepository.CHARGING_POWER_LIMIT_5V,
+            Settings.System.getInt(context.contentResolver, SystemSettingsRepository.KEY_CHARGING_LIMIT_POWER_LIMIT, -1)
+        )
+
+        repo.unregister()
+    }
+
+    @Test
+    fun `toggleChargingSeparation leaves charging power limit untouched when already 9V or unset`() {
+        // Case 1: Explicitly 9V (0)
+        Settings.System.putInt(context.contentResolver, SystemSettingsRepository.KEY_CHARGING_SEPARATION, 0)
+        Settings.System.putInt(
+            context.contentResolver,
+            SystemSettingsRepository.KEY_CHARGING_LIMIT_POWER_LIMIT,
+            SystemSettingsRepository.CHARGING_POWER_LIMIT_9V
+        )
+        val repo = SystemSettingsRepository(context)
+        repo.register()
+
+        repo.toggleChargingSeparation()
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        assertEquals(
+            SystemSettingsRepository.CHARGING_POWER_LIMIT_9V,
+            Settings.System.getInt(context.contentResolver, SystemSettingsRepository.KEY_CHARGING_LIMIT_POWER_LIMIT, -1)
+        )
+
+        repo.toggleChargingSeparation()
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        assertEquals(
+            SystemSettingsRepository.CHARGING_POWER_LIMIT_9V,
+            Settings.System.getInt(context.contentResolver, SystemSettingsRepository.KEY_CHARGING_LIMIT_POWER_LIMIT, -1)
+        )
+        repo.unregister()
+
+        // Case 2: Key unset (default 9V, e.g. fresh Retroid Pocket Duo)
+        Settings.System.putString(
+            context.contentResolver,
+            SystemSettingsRepository.KEY_CHARGING_LIMIT_POWER_LIMIT,
+            null
+        )
+        val repoUnset = SystemSettingsRepository(context)
+        repoUnset.register()
+
+        repoUnset.toggleChargingSeparation()
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        assertEquals(
+            null,
+            Settings.System.getString(context.contentResolver, SystemSettingsRepository.KEY_CHARGING_LIMIT_POWER_LIMIT)
+        )
+
+        repoUnset.toggleChargingSeparation()
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        assertEquals(
+            null,
+            Settings.System.getString(context.contentResolver, SystemSettingsRepository.KEY_CHARGING_LIMIT_POWER_LIMIT)
+        )
+        repoUnset.unregister()
+    }
+
+    @Test
+    fun `external charging separation ContentObserver toggles switch to 9V and restore 5V both interactive and screen-off`() {
+        Settings.System.putInt(context.contentResolver, SystemSettingsRepository.KEY_CHARGING_SEPARATION, 0)
+        Settings.System.putInt(
+            context.contentResolver,
+            SystemSettingsRepository.KEY_CHARGING_LIMIT_POWER_LIMIT,
+            SystemSettingsRepository.CHARGING_POWER_LIMIT_5V
+        )
+        val repo = SystemSettingsRepository(context)
+        var interactive = true
+        repo.isDeviceInteractiveOverride = { interactive }
+        repo.register()
+
+        val sepUri = Settings.System.getUriFor(SystemSettingsRepository.KEY_CHARGING_SEPARATION)
+
+        // Interactive external enable -> switches 5V -> 9V
+        Settings.System.putInt(context.contentResolver, SystemSettingsRepository.KEY_CHARGING_SEPARATION, 1)
+        context.contentResolver.notifyChange(sepUri, null)
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        assertTrue(repo.chargingSeparation.value)
+        assertEquals(
+            SystemSettingsRepository.CHARGING_POWER_LIMIT_9V,
+            Settings.System.getInt(context.contentResolver, SystemSettingsRepository.KEY_CHARGING_LIMIT_POWER_LIMIT, -1)
+        )
+
+        // Non-interactive (screen-off) external disable -> restores 5V immediately
+        interactive = false
+        Settings.System.putInt(context.contentResolver, SystemSettingsRepository.KEY_CHARGING_SEPARATION, 0)
+        context.contentResolver.notifyChange(sepUri, null)
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        assertFalse(repo.chargingSeparation.value)
+        assertEquals(
+            SystemSettingsRepository.CHARGING_POWER_LIMIT_5V,
+            Settings.System.getInt(context.contentResolver, SystemSettingsRepository.KEY_CHARGING_LIMIT_POWER_LIMIT, -1)
+        )
+
+        // Non-interactive (screen-off) external enable -> switches 5V -> 9V immediately
+        Settings.System.putInt(context.contentResolver, SystemSettingsRepository.KEY_CHARGING_SEPARATION, 1)
+        context.contentResolver.notifyChange(sepUri, null)
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        assertTrue(repo.chargingSeparation.value)
+        assertEquals(
+            SystemSettingsRepository.CHARGING_POWER_LIMIT_9V,
+            Settings.System.getInt(context.contentResolver, SystemSettingsRepository.KEY_CHARGING_LIMIT_POWER_LIMIT, -1)
+        )
+
+        repo.isDeviceInteractiveOverride = null
+        repo.unregister()
+    }
+
+    @Test
+    fun `manual charging power limit change during active Charging Separation is respected and clears pending restore`() {
+        Settings.System.putInt(context.contentResolver, SystemSettingsRepository.KEY_CHARGING_SEPARATION, 0)
+        Settings.System.putInt(
+            context.contentResolver,
+            SystemSettingsRepository.KEY_CHARGING_LIMIT_POWER_LIMIT,
+            SystemSettingsRepository.CHARGING_POWER_LIMIT_5V
+        )
+        val repo = SystemSettingsRepository(context)
+        repo.register()
+
+        val limitUri = Settings.System.getUriFor(SystemSettingsRepository.KEY_CHARGING_LIMIT_POWER_LIMIT)
+
+        // 1. Enable Charging Separation -> switches 5V (1) -> 9V (0)
+        repo.toggleChargingSeparation()
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        assertEquals(
+            SystemSettingsRepository.CHARGING_POWER_LIMIT_9V,
+            Settings.System.getInt(context.contentResolver, SystemSettingsRepository.KEY_CHARGING_LIMIT_POWER_LIMIT, -1)
+        )
+
+        // 2. User manually switches back to 5V (1) while Charging Separation is still ON
+        Settings.System.putInt(
+            context.contentResolver,
+            SystemSettingsRepository.KEY_CHARGING_LIMIT_POWER_LIMIT,
+            SystemSettingsRepository.CHARGING_POWER_LIMIT_5V
+        )
+        context.contentResolver.notifyChange(limitUri, null)
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+
+        // 3. Unrelated refreshAll() must NOT re-force 9V
+        repo.refreshAll()
+        assertEquals(
+            SystemSettingsRepository.CHARGING_POWER_LIMIT_5V,
+            Settings.System.getInt(context.contentResolver, SystemSettingsRepository.KEY_CHARGING_LIMIT_POWER_LIMIT, -1)
+        )
+
+        // 4. If user then manually switches to 9V (0) and disables Charging Separation,
+        //    it stays 9V (pending restore to 5V was cleared).
+        Settings.System.putInt(
+            context.contentResolver,
+            SystemSettingsRepository.KEY_CHARGING_LIMIT_POWER_LIMIT,
+            SystemSettingsRepository.CHARGING_POWER_LIMIT_9V
+        )
+        context.contentResolver.notifyChange(limitUri, null)
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+
+        repo.toggleChargingSeparation()
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        assertFalse(repo.chargingSeparation.value)
+        assertEquals(
+            SystemSettingsRepository.CHARGING_POWER_LIMIT_9V,
+            Settings.System.getInt(context.contentResolver, SystemSettingsRepository.KEY_CHARGING_LIMIT_POWER_LIMIT, -1)
+        )
+
+        repo.unregister()
+    }
+
+    @Test
+    fun `charging power limit restore persists across repository restart`() {
+        Settings.System.putInt(context.contentResolver, SystemSettingsRepository.KEY_CHARGING_SEPARATION, 0)
+        Settings.System.putInt(
+            context.contentResolver,
+            SystemSettingsRepository.KEY_CHARGING_LIMIT_POWER_LIMIT,
+            SystemSettingsRepository.CHARGING_POWER_LIMIT_5V
+        )
+        val firstRepo = SystemSettingsRepository(context)
+        firstRepo.register()
+
+        // Enable Charging Separation -> switches 5V -> 9V and persists override in DirectBootPrefs
+        firstRepo.toggleChargingSeparation()
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        assertEquals(
+            SystemSettingsRepository.CHARGING_POWER_LIMIT_9V,
+            Settings.System.getInt(context.contentResolver, SystemSettingsRepository.KEY_CHARGING_LIMIT_POWER_LIMIT, -1)
+        )
+        firstRepo.unregister()
+
+        // Simulate process restart while Charging Separation was turned off externally before restart
+        Settings.System.putInt(context.contentResolver, SystemSettingsRepository.KEY_CHARGING_SEPARATION, 0)
+        val secondRepo = SystemSettingsRepository(context)
+        secondRepo.register()
+        assertFalse(secondRepo.chargingSeparation.value)
+        assertEquals(
+            SystemSettingsRepository.CHARGING_POWER_LIMIT_5V,
+            Settings.System.getInt(context.contentResolver, SystemSettingsRepository.KEY_CHARGING_LIMIT_POWER_LIMIT, -1)
+        )
+        secondRepo.unregister()
+    }
 }
