@@ -210,7 +210,7 @@ class ScreenOverlayManager(
 
         internal fun computeEffectiveBlurBehindRadiusPx(
             transparencyPercent: Int,
-            blurRadius: Int,
+            blurPercent: Int,
             widthPx: Int,
             heightPx: Int
         ): Int {
@@ -218,13 +218,11 @@ class ScreenOverlayManager(
                 SystemSettingsRepository.OVERLAY_TRANSPARENCY_MIN_PERCENT,
                 SystemSettingsRepository.OVERLAY_TRANSPARENCY_MAX_PERCENT
             )
-            val clampedBlur = blurRadius.coerceIn(
-                SystemSettingsRepository.OVERLAY_BLUR_MIN_RADIUS,
-                SystemSettingsRepository.OVERLAY_BLUR_MAX_RADIUS
-            )
-            if (clampedTransparency <= 0 || clampedBlur <= 0) return 0
+            if (clampedTransparency <= 0) return 0
+            val internalRadius = com.stormpanda.betterdualscreenassistant.ui.theme.OverlayBackdropSpec
+                .resolveInternalBlurRadius(blurPercent)
             val scale = computeOverlayNormalizedDensity(widthPx, heightPx)
-            return (clampedBlur * scale).roundToInt().coerceAtLeast(1)
+            return (internalRadius * scale).roundToInt().coerceAtLeast(1)
         }
     }
 
@@ -466,7 +464,7 @@ class ScreenOverlayManager(
             assistantBlurAnimator = null
             val targetBlurPx = computeEffectiveBlurBehindRadiusPx(
                 transparencyPercent = repository.overlayTransparencyPercent.value,
-                blurRadius = repository.overlayBlurRadius.value,
+                blurPercent = repository.overlayBlurPercent.value,
                 widthPx = realSize.x,
                 heightPx = realSize.y
             )
@@ -1272,7 +1270,7 @@ class ScreenOverlayManager(
         }
     }
 
-    fun updateAssistantOverlayBackdrop(transparencyPercent: Int, blurRadius: Int) {
+    fun updateAssistantOverlayBackdrop(transparencyPercent: Int, blurPercent: Int) {
         mainHandler.post {
             if (!isAssistantShowing) return@post
             val view = assistantView ?: return@post
@@ -1281,7 +1279,7 @@ class ScreenOverlayManager(
             assistantBlurAnimator = null
             val nextBlurPx = computeEffectiveBlurBehindRadiusPx(
                 transparencyPercent = transparencyPercent,
-                blurRadius = blurRadius,
+                blurPercent = blurPercent,
                 widthPx = lp.width,
                 heightPx = lp.height
             )

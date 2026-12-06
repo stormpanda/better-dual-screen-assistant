@@ -134,11 +134,19 @@ class SystemSettingsRepository(private val context: Context) {
         const val PREF_UI_LOOK_MODE = "ui_look_mode"
         const val PREF_RETROID_READABILITY_BOOST = "retroid_readability_boost"
         const val PREF_OVERLAY_TRANSPARENCY_PERCENT = "overlay_transparency_percent"
-        const val PREF_OVERLAY_BLUR_RADIUS = "overlay_blur_radius"
+        const val PREF_OVERLAY_BLUR_PERCENT = "overlay_blur_percent"
         const val OVERLAY_TRANSPARENCY_MIN_PERCENT = 0
         const val OVERLAY_TRANSPARENCY_MAX_PERCENT = 100
-        const val OVERLAY_BLUR_MIN_RADIUS = 0
-        const val OVERLAY_BLUR_MAX_RADIUS = 50
+        const val OVERLAY_BLUR_MIN_PERCENT = 0
+        const val OVERLAY_BLUR_MAX_PERCENT = 100
+        const val OVERLAY_BLUR_MIN_INTERNAL_RADIUS = 10
+        const val OVERLAY_BLUR_MAX_INTERNAL_RADIUS = 50
+
+        fun resolveOverlayBlurInternalRadius(blurPercent: Int): Float {
+            val clamped = blurPercent.coerceIn(OVERLAY_BLUR_MIN_PERCENT, OVERLAY_BLUR_MAX_PERCENT)
+            val span = (OVERLAY_BLUR_MAX_INTERNAL_RADIUS - OVERLAY_BLUR_MIN_INTERNAL_RADIUS).toFloat()
+            return OVERLAY_BLUR_MIN_INTERNAL_RADIUS + (clamped / 100f) * span
+        }
         const val PREF_CUSTOM_ACCENT_ARGB = "custom_accent_argb"
         const val PREF_SYNCED_MEGINGIARD_OPTION_ID = "synced_megingiard_option_id"
         const val PREF_SYNCED_MEGINGIARD_ACCENT_ARGB = "synced_megingiard_accent_argb"
@@ -424,11 +432,11 @@ class SystemSettingsRepository(private val context: Context) {
     )
     val overlayTransparencyPercent: StateFlow<Int> = _overlayTransparencyPercent.asStateFlow()
 
-    private val _overlayBlurRadius = MutableStateFlow(
-        prefs.getInt(PREF_OVERLAY_BLUR_RADIUS, OVERLAY_BLUR_MIN_RADIUS)
-            .coerceIn(OVERLAY_BLUR_MIN_RADIUS, OVERLAY_BLUR_MAX_RADIUS)
+    private val _overlayBlurPercent = MutableStateFlow(
+        prefs.getInt(PREF_OVERLAY_BLUR_PERCENT, OVERLAY_BLUR_MIN_PERCENT)
+            .coerceIn(OVERLAY_BLUR_MIN_PERCENT, OVERLAY_BLUR_MAX_PERCENT)
     )
-    val overlayBlurRadius: StateFlow<Int> = _overlayBlurRadius.asStateFlow()
+    val overlayBlurPercent: StateFlow<Int> = _overlayBlurPercent.asStateFlow()
 
     private val _customAccentArgb = MutableStateFlow(
         prefs.getInt(PREF_CUSTOM_ACCENT_ARGB, DEFAULT_MEGINGIARD_ACCENT_ARGB)
@@ -1995,14 +2003,14 @@ class SystemSettingsRepository(private val context: Context) {
         prefs.edit().putInt(PREF_OVERLAY_TRANSPARENCY_PERCENT, normalized).apply()
     }
 
-    fun setOverlayBlurRadius(radius: Int) {
-        val normalized = radius.coerceIn(
-            OVERLAY_BLUR_MIN_RADIUS,
-            OVERLAY_BLUR_MAX_RADIUS
+    fun setOverlayBlurPercent(percent: Int) {
+        val normalized = percent.coerceIn(
+            OVERLAY_BLUR_MIN_PERCENT,
+            OVERLAY_BLUR_MAX_PERCENT
         )
-        if (_overlayBlurRadius.value == normalized) return
-        _overlayBlurRadius.value = normalized
-        prefs.edit().putInt(PREF_OVERLAY_BLUR_RADIUS, normalized).apply()
+        if (_overlayBlurPercent.value == normalized) return
+        _overlayBlurPercent.value = normalized
+        prefs.edit().putInt(PREF_OVERLAY_BLUR_PERCENT, normalized).apply()
     }
 
     fun setCustomAccentArgb(argb: Int) {

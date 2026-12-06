@@ -397,11 +397,11 @@ class AssistantForegroundService : Service() {
         serviceScope.launch {
             combine(
                 repository.overlayTransparencyPercent,
-                repository.overlayBlurRadius
-            ) { transparency, blur ->
-                transparency to blur
-            }.collectLatest { (transparency, blur) ->
-                overlayManager.updateAssistantOverlayBackdrop(transparency, blur)
+                repository.overlayBlurPercent
+            ) { transparency, blurPercent ->
+                transparency to blurPercent
+            }.collectLatest { (transparency, blurPercent) ->
+                overlayManager.updateAssistantOverlayBackdrop(transparency, blurPercent)
             }
         }
         serviceScope.launch {

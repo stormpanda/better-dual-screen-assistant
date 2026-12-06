@@ -163,7 +163,7 @@ fun AssistantOverlayScreen(
     val uiLookMode by repository.uiLookMode.collectAsState()
     val retroidReadabilityBoost by repository.retroidReadabilityBoost.collectAsState()
     val overlayTransparencyPercent by repository.overlayTransparencyPercent.collectAsState()
-    val overlayBlurRadius by repository.overlayBlurRadius.collectAsState()
+    val overlayBlurPercent by repository.overlayBlurPercent.collectAsState()
     val customAccentArgb by repository.customAccentArgb.collectAsState()
     val syncedMegingiardOption by repository.syncedMegingiardOption.collectAsState()
     val syncedMegingiardAccentArgb by repository.syncedMegingiardAccentArgb.collectAsState()
@@ -205,10 +205,10 @@ fun AssistantOverlayScreen(
         }
     }
 
-    val overlayBackdrop = remember(overlayTransparencyPercent, overlayBlurRadius) {
+    val overlayBackdrop = remember(overlayTransparencyPercent, overlayBlurPercent) {
         OverlayBackdropSpec.fromSettings(
             transparencyPercent = overlayTransparencyPercent,
-            blurRadius = overlayBlurRadius
+            blurPercent = overlayBlurPercent
         )
     }
 

@@ -563,7 +563,7 @@ private fun BetterDualScreenSettingsScreen(bridge: SettingsBridge) {
     val uiLookMode = snapshot.uiLookMode
     val retroidReadabilityBoost = snapshot.retroidReadabilityBoost
     val overlayTransparencyPercent = snapshot.overlayTransparencyPercent
-    val overlayBlurRadius = snapshot.overlayBlurRadius
+    val overlayBlurPercent = snapshot.overlayBlurPercent
     val selectedTheme = AppThemeOption.fromId(themeModeId)
     val customAccentArgb = snapshot.customAccentArgb
     val injectSystemTheme = snapshot.injectOsTheme
@@ -917,7 +917,7 @@ private fun BetterDualScreenSettingsScreen(bridge: SettingsBridge) {
                                                 uiLookMode = uiLookMode,
                                                 retroidReadabilityBoost = retroidReadabilityBoost,
                                                 overlayTransparencyPercent = overlayTransparencyPercent,
-                                                overlayBlurRadius = overlayBlurRadius,
+                                                overlayBlurPercent = overlayBlurPercent,
                                                 customAccentArgb = customAccentArgb,
                                                 customSwatchColorArgb = customSwatchColorArgb,
                                                 injectSystemTheme = injectSystemTheme,
@@ -932,8 +932,8 @@ private fun BetterDualScreenSettingsScreen(bridge: SettingsBridge) {
                                                 onSetOverlayTransparencyPercent = {
                                                     bridge.setOverlayTransparencyPercent(it)
                                                 },
-                                                onSetOverlayBlurRadius = {
-                                                    bridge.setOverlayBlurRadius(it)
+                                                onSetOverlayBlurPercent = {
+                                                    bridge.setOverlayBlurPercent(it)
                                                 },
                                                 onSelectAccentColor = { bridge.setCustomAccentArgb(it) },
                                                 onOpenCustomAccent = {
@@ -2477,7 +2477,7 @@ private fun AppearanceSettingsTabContent(
     uiLookMode: Int,
     retroidReadabilityBoost: Boolean,
     overlayTransparencyPercent: Int,
-    overlayBlurRadius: Int,
+    overlayBlurPercent: Int,
     customAccentArgb: Int,
     customSwatchColorArgb: Int,
     injectSystemTheme: Boolean,
@@ -2488,7 +2488,7 @@ private fun AppearanceSettingsTabContent(
     onSetUiLookMode: (Int) -> Unit,
     onToggleRetroidReadabilityBoost: (Boolean) -> Unit,
     onSetOverlayTransparencyPercent: (Int) -> Unit,
-    onSetOverlayBlurRadius: (Int) -> Unit,
+    onSetOverlayBlurPercent: (Int) -> Unit,
     onSelectAccentColor: (Int) -> Unit,
     onOpenCustomAccent: () -> Unit,
     onToggleInjectSystemTheme: (Boolean) -> Unit
@@ -2706,30 +2706,24 @@ private fun AppearanceSettingsTabContent(
             }
         },
         valueLabel = "${overlayTransparencyPercent}%",
-        step = 5f,
-        fineStep = 1f,
+        step = 1f,
         icon = BdsaIcons.Opacity
     )
 
     GamepadSliderCard(
         title = stringResource(R.string.settings_overlay_blur_title),
         description = stringResource(R.string.settings_overlay_blur_desc),
-        value = overlayBlurRadius.toFloat(),
-        valueRange = SystemSettingsRepository.OVERLAY_BLUR_MIN_RADIUS.toFloat()..
-            SystemSettingsRepository.OVERLAY_BLUR_MAX_RADIUS.toFloat(),
+        value = overlayBlurPercent.toFloat(),
+        valueRange = SystemSettingsRepository.OVERLAY_BLUR_MIN_PERCENT.toFloat()..
+            SystemSettingsRepository.OVERLAY_BLUR_MAX_PERCENT.toFloat(),
         onValueChange = { rawValue ->
             val rounded = rawValue.roundToInt()
-            if (rounded != overlayBlurRadius) {
-                onSetOverlayBlurRadius(rounded)
+            if (rounded != overlayBlurPercent) {
+                onSetOverlayBlurPercent(rounded)
             }
         },
-        valueLabel = if (overlayBlurRadius == 0) {
-            stringResource(R.string.settings_overlay_blur_off)
-        } else {
-            "$overlayBlurRadius"
-        },
-        step = 5f,
-        fineStep = 1f,
+        valueLabel = "${overlayBlurPercent}%",
+        step = 1f,
         icon = BdsaIcons.BlurOn
     )
 }

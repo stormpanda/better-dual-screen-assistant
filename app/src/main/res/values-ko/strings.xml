@@ -362,7 +362,6 @@
     <string name="settings_overlay_transparency_desc">하단 화면의 앱이 비쳐 보이도록 오버레이 배경과 카드의 투명도 조절</string>
     <string name="settings_overlay_blur_title">오버레이 블러</string>
     <string name="settings_overlay_blur_desc">투명도가 0%보다 높을 때 오버레이 뒤 하단 화면을 흐리게 처리</string>
-    <string name="settings_overlay_blur_off">꺼짐</string>
 
     <!-- Companion Settings: Custom Color Sub-page -->
     <string name="settings_color_hue_title">색상</string>

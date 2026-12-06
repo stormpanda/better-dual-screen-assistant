@@ -371,7 +371,6 @@
     <string name="settings_overlay_transparency_desc">Adjust transparency of the overlay background and cards so apps underneath show through</string>
     <string name="settings_overlay_blur_title">Overlay Blur</string>
     <string name="settings_overlay_blur_desc">Blur the bottom screen behind the overlay when transparency is above 0%</string>
-    <string name="settings_overlay_blur_off">Off</string>
 
     <!-- Companion Settings: Custom Color Sub-page -->
     <string name="settings_color_hue_title">Hue</string>

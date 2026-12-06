@@ -38,7 +38,7 @@ data class SettingsSnapshot(
     val uiLookMode: Int = 0,
     val retroidReadabilityBoost: Boolean = true,
     val overlayTransparencyPercent: Int = SystemSettingsRepository.OVERLAY_TRANSPARENCY_MIN_PERCENT,
-    val overlayBlurRadius: Int = SystemSettingsRepository.OVERLAY_BLUR_MIN_RADIUS,
+    val overlayBlurPercent: Int = SystemSettingsRepository.OVERLAY_BLUR_MIN_PERCENT,
     val customAccentArgb: Int = DEFAULT_MEGINGIARD_ACCENT_ARGB,
     val injectOsTheme: Boolean = false,
     val syncedMegingiardOption: AppThemeOption = AppThemeOption.STOCK_DARK,
@@ -70,7 +70,7 @@ data class SettingsSnapshot(
         putInt(KEY_UI_LOOK_MODE, uiLookMode)
         putBoolean(KEY_RETROID_READABILITY_BOOST, retroidReadabilityBoost)
         putInt(KEY_OVERLAY_TRANSPARENCY_PERCENT, overlayTransparencyPercent)
-        putInt(KEY_OVERLAY_BLUR_RADIUS, overlayBlurRadius)
+        putInt(KEY_OVERLAY_BLUR_PERCENT, overlayBlurPercent)
         putInt(KEY_CUSTOM_ACCENT_ARGB, customAccentArgb)
         putBoolean(KEY_INJECT_OS_THEME, injectOsTheme)
         putInt(KEY_SYNCED_MEGINGIARD_OPTION, syncedMegingiardOption.id)
@@ -105,7 +105,7 @@ data class SettingsSnapshot(
         private const val KEY_UI_LOOK_MODE = "snap_ui_look_mode"
         private const val KEY_RETROID_READABILITY_BOOST = "snap_retroid_readability"
         private const val KEY_OVERLAY_TRANSPARENCY_PERCENT = "snap_overlay_transparency_percent"
-        private const val KEY_OVERLAY_BLUR_RADIUS = "snap_overlay_blur_radius"
+        private const val KEY_OVERLAY_BLUR_PERCENT = "snap_overlay_blur_percent"
         private const val KEY_CUSTOM_ACCENT_ARGB = "snap_custom_accent_argb"
         private const val KEY_INJECT_OS_THEME = "snap_inject_os_theme"
         private const val KEY_SYNCED_MEGINGIARD_OPTION = "snap_synced_megingiard_option"
@@ -159,9 +159,9 @@ data class SettingsSnapshot(
                     KEY_OVERLAY_TRANSPARENCY_PERCENT,
                     default.overlayTransparencyPercent
                 ),
-                overlayBlurRadius = bundle.getInt(
-                    KEY_OVERLAY_BLUR_RADIUS,
-                    default.overlayBlurRadius
+                overlayBlurPercent = bundle.getInt(
+                    KEY_OVERLAY_BLUR_PERCENT,
+                    default.overlayBlurPercent
                 ),
                 customAccentArgb = bundle.getInt(KEY_CUSTOM_ACCENT_ARGB, default.customAccentArgb),
                 injectOsTheme = bundle.getBoolean(KEY_INJECT_OS_THEME, default.injectOsTheme),
@@ -233,7 +233,7 @@ data class SettingsSnapshot(
             uiLookMode = repo.uiLookMode.value,
             retroidReadabilityBoost = repo.retroidReadabilityBoost.value,
             overlayTransparencyPercent = repo.overlayTransparencyPercent.value,
-            overlayBlurRadius = repo.overlayBlurRadius.value,
+            overlayBlurPercent = repo.overlayBlurPercent.value,
             customAccentArgb = repo.customAccentArgb.value,
             injectOsTheme = repo.injectOsTheme.value,
             syncedMegingiardOption = repo.syncedMegingiardOption.value,
@@ -269,7 +269,7 @@ data class SettingsSnapshot(
             repo.uiLookMode,
             repo.retroidReadabilityBoost,
             repo.overlayTransparencyPercent,
-            repo.overlayBlurRadius,
+            repo.overlayBlurPercent,
             repo.customAccentArgb,
             repo.injectOsTheme,
             repo.syncedMegingiardOption,
@@ -459,7 +459,7 @@ interface SettingsBridge {
     fun setUiLookMode(mode: Int)
     fun setRetroidReadabilityBoost(enabled: Boolean)
     fun setOverlayTransparencyPercent(percent: Int)
-    fun setOverlayBlurRadius(radius: Int)
+    fun setOverlayBlurPercent(percent: Int)
     fun setCustomAccentArgb(argb: Int)
     fun setInjectOsTheme(enabled: Boolean)
 
@@ -672,8 +672,8 @@ internal class InProcessSettingsBridge(
         refreshSnapshotNow()
     }
 
-    override fun setOverlayBlurRadius(radius: Int) {
-        repo.setOverlayBlurRadius(radius)
+    override fun setOverlayBlurPercent(percent: Int) {
+        repo.setOverlayBlurPercent(percent)
         refreshSnapshotNow()
     }
 
@@ -939,8 +939,8 @@ internal class RemoteSettingsBridge(
         callIntMutator(SettingsBridgeProvider.METHOD_SET_OVERLAY_TRANSPARENCY, percent)
     }
 
-    override fun setOverlayBlurRadius(radius: Int) {
-        callIntMutator(SettingsBridgeProvider.METHOD_SET_OVERLAY_BLUR, radius)
+    override fun setOverlayBlurPercent(percent: Int) {
+        callIntMutator(SettingsBridgeProvider.METHOD_SET_OVERLAY_BLUR, percent)
     }
 
     override fun setCustomAccentArgb(argb: Int) {

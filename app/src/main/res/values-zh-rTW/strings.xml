@@ -362,7 +362,6 @@
     <string name="settings_overlay_transparency_desc">調整浮動視窗背景與卡片的透明度，讓下方螢幕的應用程式透出</string>
     <string name="settings_overlay_blur_title">浮動視窗模糊</string>
     <string name="settings_overlay_blur_desc">當透明度高於 0% 時，模糊浮動視窗背後的下方螢幕畫面</string>
-    <string name="settings_overlay_blur_off">關閉</string>
 
     <!-- Companion Settings: Custom Color Sub-page -->
     <string name="settings_color_hue_title">色相</string>
