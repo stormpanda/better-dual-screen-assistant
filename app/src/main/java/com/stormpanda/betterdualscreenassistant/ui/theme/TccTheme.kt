@@ -663,6 +663,7 @@ data class OverlayBackdropSpec(
     val cardBlurRadius: Int = SystemSettingsRepository.OVERLAY_BLUR_MIN_RADIUS
 ) {
     companion object {
+        const val MAX_CARD_TRANSPARENCY_PERCENT = 25
         val Opaque = OverlayBackdropSpec()
 
         fun fromSettings(
@@ -677,12 +678,13 @@ data class OverlayBackdropSpec(
                 SystemSettingsRepository.OVERLAY_BLUR_MIN_RADIUS,
                 SystemSettingsRepository.OVERLAY_BLUR_MAX_RADIUS
             )
-            val opacity = (100 - clampedTransparency) / 100f
+            val backgroundOpacity = (100 - clampedTransparency) / 100f
+            val cardOpacity = (100 - clampedTransparency.coerceAtMost(MAX_CARD_TRANSPARENCY_PERCENT)) / 100f
             return OverlayBackdropSpec(
                 transparencyPercent = clampedTransparency,
                 blurRadius = clampedBlur,
-                backgroundAlpha = opacity,
-                cardAlpha = opacity,
+                backgroundAlpha = backgroundOpacity,
+                cardAlpha = cardOpacity,
                 backgroundBlurRadius = clampedBlur,
                 cardBlurRadius = clampedBlur
             )

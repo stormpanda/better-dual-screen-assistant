@@ -752,20 +752,27 @@ class TccThemeAndOverlayFormatTest {
         assertEquals(0, opaque.backgroundBlurRadius)
         assertEquals(0, opaque.cardBlurRadius)
 
-        // At 50% transparency, background is 50% opaque and cards sit on top at 50% opaque -> 75% composited
+        // Below the 25% card cap, background and cards fade smoothly together
+        val mild = OverlayBackdropSpec.fromSettings(transparencyPercent = 15, blurRadius = 10)
+        assertEquals(0.85f, mild.backgroundAlpha, 0.0001f)
+        assertEquals(0.85f, mild.cardAlpha, 0.0001f)
+
+        val atCap = OverlayBackdropSpec.fromSettings(transparencyPercent = 25, blurRadius = 15)
+        assertEquals(0.75f, atCap.backgroundAlpha, 0.0001f)
+        assertEquals(0.75f, atCap.cardAlpha, 0.0001f)
+
+        // Above 25%, background keeps becoming more transparent while cards lock at 25% transparency (75% opacity)
         val half = OverlayBackdropSpec.fromSettings(transparencyPercent = 50, blurRadius = 25)
         assertEquals(50, half.transparencyPercent)
         assertEquals(25, half.blurRadius)
         assertEquals(0.5f, half.backgroundAlpha, 0.0001f)
-        assertEquals(0.5f, half.cardAlpha, 0.0001f)
-        val compositedCardOpacity = half.cardAlpha + half.backgroundAlpha * (1f - half.cardAlpha)
-        assertEquals(0.75f, compositedCardOpacity, 0.0001f)
+        assertEquals(0.75f, half.cardAlpha, 0.0001f)
         assertEquals(25, half.backgroundBlurRadius)
         assertEquals(25, half.cardBlurRadius)
 
         val clear = OverlayBackdropSpec.fromSettings(transparencyPercent = 100, blurRadius = 50)
         assertEquals(0f, clear.backgroundAlpha, 0.0001f)
-        assertEquals(0f, clear.cardAlpha, 0.0001f)
+        assertEquals(0.75f, clear.cardAlpha, 0.0001f)
         assertEquals(50, clear.backgroundBlurRadius)
         assertEquals(50, clear.cardBlurRadius)
 
@@ -785,5 +792,6 @@ class TccThemeAndOverlayFormatTest {
             com.stormpanda.betterdualscreenassistant.system.SystemSettingsRepository.OVERLAY_BLUR_MAX_RADIUS,
             clampedHigh.blurRadius
         )
+        assertEquals(0.75f, clampedHigh.cardAlpha, 0.0001f)
     }
 }
