@@ -3,6 +3,7 @@ package com.stormpanda.betterdualscreenassistant.overlay
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.ObjectAnimator
+import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.app.ActivityOptions
 import android.content.ComponentCallbacks2
@@ -167,6 +168,40 @@ class ScreenOverlayManager(
          */
         const val PRIVILEGED_OVERLAY_WINDOW_TYPE = PrivilegedBridge.PRIVILEGED_OVERLAY_WINDOW_TYPE
         private const val FADE_DURATION_MS = 200L
+        /**
+         * Minimal non-zero `dimAmount` (~1/255, visually imperceptible) paired with
+         * `FLAG_DIM_BEHIND` whenever `FLAG_BLUR_BEHIND` is active so Android 15/16's
+         * `SmoothDimmer` keeps the SurfaceFlinger `Dim Layer` visibly attached during live
+         * `updateViewLayout` blur-radius updates instead of marking `alpha == 0` replacements invisible.
+         */
+        internal const val BLUR_KEEP_ALIVE_DIM_AMOUNT = 0.004f
+
+        internal fun applyAssistantBlurLayoutParams(
+            lp: WindowManager.LayoutParams,
+            blurBehindRadiusPx: Int,
+            keepBlurLayerAttachedWhenZero: Boolean = false
+        ): Boolean {
+            val clampedBlurPx = blurBehindRadiusPx.coerceAtLeast(0)
+            val enableBlurLayer = clampedBlurPx > 0 || keepBlurLayerAttachedWhenZero
+            val blurFlags = WindowManager.LayoutParams.FLAG_BLUR_BEHIND or
+                WindowManager.LayoutParams.FLAG_DIM_BEHIND
+            val desiredFlags = if (enableBlurLayer) {
+                lp.flags or blurFlags
+            } else {
+                lp.flags and blurFlags.inv()
+            }
+            val desiredDimAmount = if (enableBlurLayer) BLUR_KEEP_ALIVE_DIM_AMOUNT else 0f
+            if (lp.flags == desiredFlags &&
+                lp.blurBehindRadius == clampedBlurPx &&
+                lp.dimAmount == desiredDimAmount
+            ) {
+                return false
+            }
+            lp.flags = desiredFlags
+            lp.blurBehindRadius = clampedBlurPx
+            lp.dimAmount = desiredDimAmount
+            return true
+        }
 
         internal fun resolveCastSettingsTargetDisplayId(
             dualScreenMode: Int,
@@ -203,8 +238,10 @@ class ScreenOverlayManager(
     private var assistantView: ComposeView? = null
     private var assistantLifecycle: OverlayLifecycleOwner? = null
     private var assistantLayoutParams: WindowManager.LayoutParams? = null
+    private var assistantBlurAnimator: ValueAnimator? = null
     private var exitingAssistantView: ComposeView? = null
     private var exitingAssistantLifecycle: OverlayLifecycleOwner? = null
+    private var exitingBlurAnimator: ValueAnimator? = null
     @Volatile
     var isAssistantShowing: Boolean = false
         private set
@@ -291,6 +328,8 @@ class ScreenOverlayManager(
     }
 
     private fun cleanupExitingAssistant(trimWhenIdle: Boolean = true) {
+        exitingBlurAnimator?.cancel()
+        exitingBlurAnimator = null
         val oldView = exitingAssistantView
         val oldLifecycle = exitingAssistantLifecycle
         exitingAssistantView = null
@@ -423,16 +462,21 @@ class ScreenOverlayManager(
             // Replicate TccServices.u(): exact pixel dimensions of bottom display (Display 4 on AYN Thor,
             // Display 2 on Retroid Pocket Duo), Gravity.CENTER, FLAG_FULLSCREEN, SOFT_INPUT_ADJUST_NOTHING,
             // and no FLAG_LAYOUT_NO_LIMITS so it never overflows onto the secondary display.
+            assistantBlurAnimator?.cancel()
+            assistantBlurAnimator = null
+            val targetBlurPx = computeEffectiveBlurBehindRadiusPx(
+                transparencyPercent = repository.overlayTransparencyPercent.value,
+                blurRadius = repository.overlayBlurRadius.value,
+                widthPx = realSize.x,
+                heightPx = realSize.y
+            )
+            val shouldAnimateBlurIn = animateEnter && targetBlurPx > 0
             val lp = createAssistantOverlayLayoutParams(
                 width = realSize.x,
                 height = realSize.y,
                 useLocalFocusMode = currentProfile.useLocalFocusMode,
-                blurBehindRadiusPx = computeEffectiveBlurBehindRadiusPx(
-                    transparencyPercent = repository.overlayTransparencyPercent.value,
-                    blurRadius = repository.overlayBlurRadius.value,
-                    widthPx = realSize.x,
-                    heightPx = realSize.y
-                )
+                blurBehindRadiusPx = if (shouldAnimateBlurIn) 0 else targetBlurPx,
+                keepBlurLayerAttachedWhenZero = shouldAnimateBlurIn
             )
 
             try {
@@ -454,6 +498,38 @@ class ScreenOverlayManager(
                 assistantLifecycle = lifecycleOwner
                 assistantLayoutParams = lp
                 isAssistantShowing = true
+                if (shouldAnimateBlurIn) {
+                    assistantBlurAnimator = ValueAnimator.ofInt(0, targetBlurPx).apply {
+                        duration = FADE_DURATION_MS
+                        interpolator = DecelerateInterpolator()
+                        addUpdateListener { anim ->
+                            if (assistantView !== composeView || assistantLayoutParams !== lp) {
+                                return@addUpdateListener
+                            }
+                            val animatedPx = anim.animatedValue as Int
+                            if (applyAssistantBlurLayoutParams(
+                                    lp = lp,
+                                    blurBehindRadiusPx = animatedPx,
+                                    keepBlurLayerAttachedWhenZero = true
+                                )
+                            ) {
+                                try {
+                                    wm.updateViewLayout(composeView, lp)
+                                } catch (t: Throwable) {
+                                    Log.w(TAG, "Failed to animate assistant overlay blur in", t)
+                                }
+                            }
+                        }
+                        addListener(object : AnimatorListenerAdapter() {
+                            override fun onAnimationEnd(animation: Animator) {
+                                if (assistantBlurAnimator === animation) {
+                                    assistantBlurAnimator = null
+                                }
+                            }
+                        })
+                        start()
+                    }
+                }
                 PrivilegedBridge.setFpsTrackingActive(true)
                 val pluginRegistry = PluginRegistry.getInstance(context)
                 pluginRegistry.setOverlayShowing(true)
@@ -482,6 +558,9 @@ class ScreenOverlayManager(
             }
             val view = assistantView ?: return@Runnable
             val lifecycle = assistantLifecycle
+            val lp = assistantLayoutParams
+            assistantBlurAnimator?.cancel()
+            assistantBlurAnimator = null
             assistantView = null
             assistantLifecycle = null
             assistantLayoutParams = null
@@ -506,6 +585,38 @@ class ScreenOverlayManager(
             cleanupExitingAssistant(trimWhenIdle = false)
             exitingAssistantView = view
             exitingAssistantLifecycle = lifecycle
+
+            if (lp != null && lp.blurBehindRadius > 0) {
+                val startBlurPx = lp.blurBehindRadius
+                val exitWm = getWindowManagerForDisplay(bottomDisplayId)
+                exitingBlurAnimator = ValueAnimator.ofInt(startBlurPx, 0).apply {
+                    duration = FADE_DURATION_MS
+                    interpolator = AccelerateInterpolator()
+                    addUpdateListener { anim ->
+                        if (exitingAssistantView !== view) return@addUpdateListener
+                        val animatedPx = anim.animatedValue as Int
+                        if (applyAssistantBlurLayoutParams(
+                                lp = lp,
+                                blurBehindRadiusPx = animatedPx,
+                                keepBlurLayerAttachedWhenZero = false
+                            )
+                        ) {
+                            try {
+                                exitWm?.updateViewLayout(view, lp)
+                            } catch (_: Throwable) {
+                            }
+                        }
+                    }
+                    addListener(object : AnimatorListenerAdapter() {
+                        override fun onAnimationEnd(animation: Animator) {
+                            if (exitingBlurAnimator === animation) {
+                                exitingBlurAnimator = null
+                            }
+                        }
+                    })
+                    start()
+                }
+            }
 
             val slideOutDistance =
                 (view.height.takeIf { it > 0 } ?: profile.bottomFallbackHeight) * 0.90f
@@ -1166,21 +1277,22 @@ class ScreenOverlayManager(
             if (!isAssistantShowing) return@post
             val view = assistantView ?: return@post
             val lp = assistantLayoutParams ?: return@post
+            assistantBlurAnimator?.cancel()
+            assistantBlurAnimator = null
             val nextBlurPx = computeEffectiveBlurBehindRadiusPx(
                 transparencyPercent = transparencyPercent,
                 blurRadius = blurRadius,
                 widthPx = lp.width,
                 heightPx = lp.height
             )
-            val hasBlurFlag = (lp.flags and WindowManager.LayoutParams.FLAG_BLUR_BEHIND) != 0
-            val wantsBlurFlag = nextBlurPx > 0
-            if (lp.blurBehindRadius == nextBlurPx && hasBlurFlag == wantsBlurFlag) return@post
-            lp.flags = if (wantsBlurFlag) {
-                lp.flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND
-            } else {
-                lp.flags and WindowManager.LayoutParams.FLAG_BLUR_BEHIND.inv()
+            if (!applyAssistantBlurLayoutParams(
+                    lp = lp,
+                    blurBehindRadiusPx = nextBlurPx,
+                    keepBlurLayerAttachedWhenZero = false
+                )
+            ) {
+                return@post
             }
-            lp.blurBehindRadius = nextBlurPx
             try {
                 getWindowManagerForDisplay(bottomDisplayId)?.updateViewLayout(view, lp)
             } catch (t: Throwable) {
@@ -1193,9 +1305,9 @@ class ScreenOverlayManager(
         width: Int,
         height: Int,
         useLocalFocusMode: Boolean,
-        blurBehindRadiusPx: Int = 0
+        blurBehindRadiusPx: Int = 0,
+        keepBlurLayerAttachedWhenZero: Boolean = false
     ): WindowManager.LayoutParams {
-        val clampedBlurPx = blurBehindRadiusPx.coerceAtLeast(0)
         @Suppress("DEPRECATION")
         var overlayFlags = WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
             WindowManager.LayoutParams.FLAG_FULLSCREEN or
@@ -1203,9 +1315,6 @@ class ScreenOverlayManager(
             WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM
         if (useLocalFocusMode) {
             overlayFlags = overlayFlags or WindowManager.LayoutParams.FLAG_LOCAL_FOCUS_MODE
-        }
-        if (clampedBlurPx > 0) {
-            overlayFlags = overlayFlags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND
         }
         return WindowManager.LayoutParams(
             width,
@@ -1218,9 +1327,13 @@ class ScreenOverlayManager(
             softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
             windowAnimations = R.style.tcc_anim
             fitInsetsTypes = 0
-            blurBehindRadius = clampedBlurPx
             layoutInDisplayCutoutMode =
                 WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            applyAssistantBlurLayoutParams(
+                lp = this,
+                blurBehindRadiusPx = blurBehindRadiusPx,
+                keepBlurLayerAttachedWhenZero = keepBlurLayerAttachedWhenZero
+            )
         }
     }
 
