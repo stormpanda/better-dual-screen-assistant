@@ -370,6 +370,12 @@
     <string name="settings_retroid_readability_desc">Увеличить размер пиксельных шрифтов в плитках, слайдерах, телеметрии и диалогах при стиле Retroid</string>
     <string name="settings_inject_os_theme_title">Внедрять цвета темы в ОС</string>
     <string name="settings_inject_os_theme_desc">Переносить активную палитру в SystemUI и настройки Android через theme_customization_overlay_packages</string>
+    <string name="settings_overlay_transparency_title">Прозрачность фона оверлея</string>
+    <string name="settings_overlay_transparency_desc">Настройка прозрачности фона оверлея, чтобы было видно приложения на нижнем экране</string>
+    <string name="settings_overlay_card_transparency_title">Прозрачность карточек оверлея</string>
+    <string name="settings_overlay_card_transparency_desc">Настройка прозрачности карточек оверлея поверх фона</string>
+    <string name="settings_overlay_blur_title">Размытие оверлея</string>
+    <string name="settings_overlay_blur_desc">Размывать нижний экран за оверлеем, когда прозрачность выше 0%</string>
 
     <!-- Companion Settings: Custom Color Sub-page -->
     <string name="settings_color_hue_title">Оттенок</string>
@@ -464,7 +470,7 @@
     <string name="gamepad_search_placeholder">Поиск</string>
     <string name="gamepad_search_clear">Очистить поиск</string>
     <string name="gamepad_category_all">Все</string>
-    <string name="gamepad_slider_fine_adjustment_toast">Для точной настройки используйте L2/R2</string>
+    <string name="gamepad_slider_fine_adjustment_toast">Удерживайте L2 для точной настройки</string>
     <string name="gamepad_reorder_empty">Нет элементов для перестановки</string>
 
     <!-- Updates Settings (Megingiard parity) -->

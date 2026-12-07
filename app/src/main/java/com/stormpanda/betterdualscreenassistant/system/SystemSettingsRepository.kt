@@ -133,6 +133,24 @@ class SystemSettingsRepository(private val context: Context) {
         const val PREF_APP_THEME_MODE = "app_theme_mode"
         const val PREF_UI_LOOK_MODE = "ui_look_mode"
         const val PREF_RETROID_READABILITY_BOOST = "retroid_readability_boost"
+        const val PREF_OVERLAY_TRANSPARENCY_PERCENT = "overlay_transparency_percent"
+        const val PREF_OVERLAY_CARD_TRANSPARENCY_PERCENT = "overlay_card_transparency_percent"
+        const val PREF_OVERLAY_BLUR_PERCENT = "overlay_blur_percent"
+        const val OVERLAY_TRANSPARENCY_MIN_PERCENT = 0
+        const val OVERLAY_TRANSPARENCY_MAX_PERCENT = 100
+        const val OVERLAY_CARD_TRANSPARENCY_MIN_PERCENT = 0
+        const val OVERLAY_CARD_TRANSPARENCY_MAX_PERCENT = 100
+        const val OVERLAY_BLUR_MIN_PERCENT = 0
+        const val OVERLAY_BLUR_MAX_PERCENT = 100
+        const val OVERLAY_BLUR_DEFAULT_PERCENT = 30
+        const val OVERLAY_BLUR_MIN_INTERNAL_RADIUS = 0
+        const val OVERLAY_BLUR_MAX_INTERNAL_RADIUS = 100
+
+        fun resolveOverlayBlurInternalRadius(blurPercent: Int): Float {
+            val clamped = blurPercent.coerceIn(OVERLAY_BLUR_MIN_PERCENT, OVERLAY_BLUR_MAX_PERCENT)
+            val span = (OVERLAY_BLUR_MAX_INTERNAL_RADIUS - OVERLAY_BLUR_MIN_INTERNAL_RADIUS).toFloat()
+            return OVERLAY_BLUR_MIN_INTERNAL_RADIUS + (clamped / 100f) * span
+        }
         const val PREF_CUSTOM_ACCENT_ARGB = "custom_accent_argb"
         const val PREF_SYNCED_MEGINGIARD_OPTION_ID = "synced_megingiard_option_id"
         const val PREF_SYNCED_MEGINGIARD_ACCENT_ARGB = "synced_megingiard_accent_argb"
@@ -411,6 +429,29 @@ class SystemSettingsRepository(private val context: Context) {
         prefs.getBoolean(PREF_RETROID_READABILITY_BOOST, true)
     )
     val retroidReadabilityBoost: StateFlow<Boolean> = _retroidReadabilityBoost.asStateFlow()
+
+    private val _overlayTransparencyPercent = MutableStateFlow(
+        prefs.getInt(PREF_OVERLAY_TRANSPARENCY_PERCENT, OVERLAY_TRANSPARENCY_MIN_PERCENT)
+            .coerceIn(OVERLAY_TRANSPARENCY_MIN_PERCENT, OVERLAY_TRANSPARENCY_MAX_PERCENT)
+    )
+    val overlayTransparencyPercent: StateFlow<Int> = _overlayTransparencyPercent.asStateFlow()
+
+    private val _overlayCardTransparencyPercent = MutableStateFlow(
+        prefs.getInt(
+            PREF_OVERLAY_CARD_TRANSPARENCY_PERCENT,
+            OVERLAY_CARD_TRANSPARENCY_MIN_PERCENT
+        ).coerceIn(
+            OVERLAY_CARD_TRANSPARENCY_MIN_PERCENT,
+            OVERLAY_CARD_TRANSPARENCY_MAX_PERCENT
+        )
+    )
+    val overlayCardTransparencyPercent: StateFlow<Int> = _overlayCardTransparencyPercent.asStateFlow()
+
+    private val _overlayBlurPercent = MutableStateFlow(
+        prefs.getInt(PREF_OVERLAY_BLUR_PERCENT, OVERLAY_BLUR_DEFAULT_PERCENT)
+            .coerceIn(OVERLAY_BLUR_MIN_PERCENT, OVERLAY_BLUR_MAX_PERCENT)
+    )
+    val overlayBlurPercent: StateFlow<Int> = _overlayBlurPercent.asStateFlow()
 
     private val _customAccentArgb = MutableStateFlow(
         prefs.getInt(PREF_CUSTOM_ACCENT_ARGB, DEFAULT_MEGINGIARD_ACCENT_ARGB)
@@ -759,6 +800,33 @@ class SystemSettingsRepository(private val context: Context) {
             }
             PREF_RETROID_READABILITY_BOOST -> {
                 _retroidReadabilityBoost.value = prefs.getBoolean(PREF_RETROID_READABILITY_BOOST, true)
+            }
+            PREF_OVERLAY_TRANSPARENCY_PERCENT -> {
+                _overlayTransparencyPercent.value = prefs.getInt(
+                    PREF_OVERLAY_TRANSPARENCY_PERCENT,
+                    OVERLAY_TRANSPARENCY_MIN_PERCENT
+                ).coerceIn(
+                    OVERLAY_TRANSPARENCY_MIN_PERCENT,
+                    OVERLAY_TRANSPARENCY_MAX_PERCENT
+                )
+            }
+            PREF_OVERLAY_CARD_TRANSPARENCY_PERCENT -> {
+                _overlayCardTransparencyPercent.value = prefs.getInt(
+                    PREF_OVERLAY_CARD_TRANSPARENCY_PERCENT,
+                    OVERLAY_CARD_TRANSPARENCY_MIN_PERCENT
+                ).coerceIn(
+                    OVERLAY_CARD_TRANSPARENCY_MIN_PERCENT,
+                    OVERLAY_CARD_TRANSPARENCY_MAX_PERCENT
+                )
+            }
+            PREF_OVERLAY_BLUR_PERCENT -> {
+                _overlayBlurPercent.value = prefs.getInt(
+                    PREF_OVERLAY_BLUR_PERCENT,
+                    OVERLAY_BLUR_DEFAULT_PERCENT
+                ).coerceIn(
+                    OVERLAY_BLUR_MIN_PERCENT,
+                    OVERLAY_BLUR_MAX_PERCENT
+                )
             }
             PREF_CUSTOM_ACCENT_ARGB -> {
                 val saved = prefs.getInt(
@@ -1245,6 +1313,27 @@ class SystemSettingsRepository(private val context: Context) {
         _themeMode.value = readSavedThemeMode()
         _uiLookMode.value = prefs.getInt(PREF_UI_LOOK_MODE, 0).coerceIn(0, 2)
         _retroidReadabilityBoost.value = prefs.getBoolean(PREF_RETROID_READABILITY_BOOST, true)
+        _overlayTransparencyPercent.value = prefs.getInt(
+            PREF_OVERLAY_TRANSPARENCY_PERCENT,
+            OVERLAY_TRANSPARENCY_MIN_PERCENT
+        ).coerceIn(
+            OVERLAY_TRANSPARENCY_MIN_PERCENT,
+            OVERLAY_TRANSPARENCY_MAX_PERCENT
+        )
+        _overlayCardTransparencyPercent.value = prefs.getInt(
+            PREF_OVERLAY_CARD_TRANSPARENCY_PERCENT,
+            OVERLAY_CARD_TRANSPARENCY_MIN_PERCENT
+        ).coerceIn(
+            OVERLAY_CARD_TRANSPARENCY_MIN_PERCENT,
+            OVERLAY_CARD_TRANSPARENCY_MAX_PERCENT
+        )
+        _overlayBlurPercent.value = prefs.getInt(
+            PREF_OVERLAY_BLUR_PERCENT,
+            OVERLAY_BLUR_DEFAULT_PERCENT
+        ).coerceIn(
+            OVERLAY_BLUR_MIN_PERCENT,
+            OVERLAY_BLUR_MAX_PERCENT
+        )
         _customAccentArgb.value = prefs.getInt(
             PREF_CUSTOM_ACCENT_ARGB,
             DEFAULT_MEGINGIARD_ACCENT_ARGB
@@ -1965,6 +2054,36 @@ class SystemSettingsRepository(private val context: Context) {
     fun setRetroidReadabilityBoost(enabled: Boolean) {
         _retroidReadabilityBoost.value = enabled
         prefs.edit().putBoolean(PREF_RETROID_READABILITY_BOOST, enabled).apply()
+    }
+
+    fun setOverlayTransparencyPercent(percent: Int) {
+        val normalized = percent.coerceIn(
+            OVERLAY_TRANSPARENCY_MIN_PERCENT,
+            OVERLAY_TRANSPARENCY_MAX_PERCENT
+        )
+        if (_overlayTransparencyPercent.value == normalized) return
+        _overlayTransparencyPercent.value = normalized
+        prefs.edit().putInt(PREF_OVERLAY_TRANSPARENCY_PERCENT, normalized).apply()
+    }
+
+    fun setOverlayCardTransparencyPercent(percent: Int) {
+        val normalized = percent.coerceIn(
+            OVERLAY_CARD_TRANSPARENCY_MIN_PERCENT,
+            OVERLAY_CARD_TRANSPARENCY_MAX_PERCENT
+        )
+        if (_overlayCardTransparencyPercent.value == normalized) return
+        _overlayCardTransparencyPercent.value = normalized
+        prefs.edit().putInt(PREF_OVERLAY_CARD_TRANSPARENCY_PERCENT, normalized).apply()
+    }
+
+    fun setOverlayBlurPercent(percent: Int) {
+        val normalized = percent.coerceIn(
+            OVERLAY_BLUR_MIN_PERCENT,
+            OVERLAY_BLUR_MAX_PERCENT
+        )
+        if (_overlayBlurPercent.value == normalized) return
+        _overlayBlurPercent.value = normalized
+        prefs.edit().putInt(PREF_OVERLAY_BLUR_PERCENT, normalized).apply()
     }
 
     fun setCustomAccentArgb(argb: Int) {

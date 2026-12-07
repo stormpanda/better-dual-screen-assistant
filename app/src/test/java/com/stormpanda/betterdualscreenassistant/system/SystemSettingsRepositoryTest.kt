@@ -1757,4 +1757,81 @@ class SystemSettingsRepositoryTest {
         )
         secondRepo.unregister()
     }
+
+    @Test
+    fun `overlay transparency and blur persist and clamp to configured bounds`() {
+        val firstRepo = SystemSettingsRepository(context)
+        assertEquals(0, firstRepo.overlayTransparencyPercent.value)
+        assertEquals(0, firstRepo.overlayCardTransparencyPercent.value)
+        assertEquals(
+            SystemSettingsRepository.OVERLAY_BLUR_DEFAULT_PERCENT,
+            firstRepo.overlayBlurPercent.value
+        )
+        assertEquals(0f, SystemSettingsRepository.resolveOverlayBlurInternalRadius(0), 0.0001f)
+        assertEquals(30f, SystemSettingsRepository.resolveOverlayBlurInternalRadius(30), 0.0001f)
+        assertEquals(50f, SystemSettingsRepository.resolveOverlayBlurInternalRadius(50), 0.0001f)
+        assertEquals(100f, SystemSettingsRepository.resolveOverlayBlurInternalRadius(100), 0.0001f)
+
+        firstRepo.setOverlayTransparencyPercent(150)
+        firstRepo.setOverlayCardTransparencyPercent(180)
+        firstRepo.setOverlayBlurPercent(999)
+        assertEquals(
+            SystemSettingsRepository.OVERLAY_TRANSPARENCY_MAX_PERCENT,
+            firstRepo.overlayTransparencyPercent.value
+        )
+        assertEquals(
+            SystemSettingsRepository.OVERLAY_CARD_TRANSPARENCY_MAX_PERCENT,
+            firstRepo.overlayCardTransparencyPercent.value
+        )
+        assertEquals(
+            SystemSettingsRepository.OVERLAY_BLUR_MAX_PERCENT,
+            firstRepo.overlayBlurPercent.value
+        )
+
+        firstRepo.setOverlayTransparencyPercent(-10)
+        firstRepo.setOverlayCardTransparencyPercent(-25)
+        firstRepo.setOverlayBlurPercent(-5)
+        assertEquals(0, firstRepo.overlayTransparencyPercent.value)
+        assertEquals(0, firstRepo.overlayCardTransparencyPercent.value)
+        assertEquals(0, firstRepo.overlayBlurPercent.value)
+
+        firstRepo.setOverlayTransparencyPercent(55)
+        firstRepo.setOverlayCardTransparencyPercent(28)
+        firstRepo.setOverlayBlurPercent(63)
+
+        val secondRepo = SystemSettingsRepository(context)
+        assertEquals(55, secondRepo.overlayTransparencyPercent.value)
+        assertEquals(28, secondRepo.overlayCardTransparencyPercent.value)
+        assertEquals(63, secondRepo.overlayBlurPercent.value)
+
+        // External SharedPreferences edits & refreshAll() resync and clamp all three overlay backdrop prefs
+        secondRepo.register()
+        val prefs = context.getSharedPreferences(SystemSettingsRepository.PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.edit()
+            .putInt(SystemSettingsRepository.PREF_OVERLAY_TRANSPARENCY_PERCENT, 72)
+            .putInt(SystemSettingsRepository.PREF_OVERLAY_CARD_TRANSPARENCY_PERCENT, 41)
+            .putInt(SystemSettingsRepository.PREF_OVERLAY_BLUR_PERCENT, 84)
+            .commit()
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        assertEquals(72, secondRepo.overlayTransparencyPercent.value)
+        assertEquals(41, secondRepo.overlayCardTransparencyPercent.value)
+        assertEquals(84, secondRepo.overlayBlurPercent.value)
+        secondRepo.unregister()
+
+        prefs.edit()
+            .putInt(SystemSettingsRepository.PREF_OVERLAY_TRANSPARENCY_PERCENT, 140)
+            .putInt(SystemSettingsRepository.PREF_OVERLAY_CARD_TRANSPARENCY_PERCENT, -15)
+            .putInt(SystemSettingsRepository.PREF_OVERLAY_BLUR_PERCENT, 999)
+            .commit()
+        secondRepo.refreshAll(refreshDisplayBrightness = false, refreshMegingiardTheme = false)
+        assertEquals(
+            SystemSettingsRepository.OVERLAY_TRANSPARENCY_MAX_PERCENT,
+            secondRepo.overlayTransparencyPercent.value
+        )
+        assertEquals(0, secondRepo.overlayCardTransparencyPercent.value)
+        assertEquals(
+            SystemSettingsRepository.OVERLAY_BLUR_MAX_PERCENT,
+            secondRepo.overlayBlurPercent.value
+        )
+    }
 }

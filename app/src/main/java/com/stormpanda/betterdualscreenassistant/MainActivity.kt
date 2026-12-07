@@ -562,6 +562,9 @@ private fun BetterDualScreenSettingsScreen(bridge: SettingsBridge) {
     val themeModeId = snapshot.themeMode
     val uiLookMode = snapshot.uiLookMode
     val retroidReadabilityBoost = snapshot.retroidReadabilityBoost
+    val overlayTransparencyPercent = snapshot.overlayTransparencyPercent
+    val overlayCardTransparencyPercent = snapshot.overlayCardTransparencyPercent
+    val overlayBlurPercent = snapshot.overlayBlurPercent
     val selectedTheme = AppThemeOption.fromId(themeModeId)
     val customAccentArgb = snapshot.customAccentArgb
     val injectSystemTheme = snapshot.injectOsTheme
@@ -914,6 +917,9 @@ private fun BetterDualScreenSettingsScreen(bridge: SettingsBridge) {
                                                 selectedTheme = selectedTheme,
                                                 uiLookMode = uiLookMode,
                                                 retroidReadabilityBoost = retroidReadabilityBoost,
+                                                overlayTransparencyPercent = overlayTransparencyPercent,
+                                                overlayCardTransparencyPercent = overlayCardTransparencyPercent,
+                                                overlayBlurPercent = overlayBlurPercent,
                                                 customAccentArgb = customAccentArgb,
                                                 customSwatchColorArgb = customSwatchColorArgb,
                                                 injectSystemTheme = injectSystemTheme,
@@ -924,6 +930,15 @@ private fun BetterDualScreenSettingsScreen(bridge: SettingsBridge) {
                                                 onSetUiLookMode = { bridge.setUiLookMode(it) },
                                                 onToggleRetroidReadabilityBoost = {
                                                     bridge.setRetroidReadabilityBoost(it)
+                                                },
+                                                onSetOverlayTransparencyPercent = {
+                                                    bridge.setOverlayTransparencyPercent(it)
+                                                },
+                                                onSetOverlayCardTransparencyPercent = {
+                                                    bridge.setOverlayCardTransparencyPercent(it)
+                                                },
+                                                onSetOverlayBlurPercent = {
+                                                    bridge.setOverlayBlurPercent(it)
                                                 },
                                                 onSelectAccentColor = { bridge.setCustomAccentArgb(it) },
                                                 onOpenCustomAccent = {
@@ -2466,6 +2481,9 @@ private fun AppearanceSettingsTabContent(
     selectedTheme: AppThemeOption,
     uiLookMode: Int,
     retroidReadabilityBoost: Boolean,
+    overlayTransparencyPercent: Int,
+    overlayCardTransparencyPercent: Int,
+    overlayBlurPercent: Int,
     customAccentArgb: Int,
     customSwatchColorArgb: Int,
     injectSystemTheme: Boolean,
@@ -2475,6 +2493,9 @@ private fun AppearanceSettingsTabContent(
     onSelectTheme: (AppThemeOption) -> Unit,
     onSetUiLookMode: (Int) -> Unit,
     onToggleRetroidReadabilityBoost: (Boolean) -> Unit,
+    onSetOverlayTransparencyPercent: (Int) -> Unit,
+    onSetOverlayCardTransparencyPercent: (Int) -> Unit,
+    onSetOverlayBlurPercent: (Int) -> Unit,
     onSelectAccentColor: (Int) -> Unit,
     onOpenCustomAccent: () -> Unit,
     onToggleInjectSystemTheme: (Boolean) -> Unit
@@ -2484,6 +2505,16 @@ private fun AppearanceSettingsTabContent(
     val selectedUiLookPref = TccUiLookPreference.fromId(uiLookMode)
     val isRetroidLookActive = selectedUiLookPref.resolve(profile) == TccUiLook.RETROID
     val uiLookOptions = TccUiLookPreference.entries
+
+    fun maybeShowSixtyNineToast(
+        nextTransparency: Int,
+        nextCardTransparency: Int,
+        nextBlur: Int
+    ) {
+        if (nextTransparency == 69 && nextCardTransparency == 69 && nextBlur == 69) {
+            DialogToastManager.show("NICE!")
+        }
+    }
 
     val availableSources = remember(isMegingiardAvailable) {
         if (isMegingiardAvailable) {
@@ -2677,6 +2708,75 @@ private fun AppearanceSettingsTabContent(
         checked = injectSystemTheme,
         icon = BdsaIcons.SettingsSuggest,
         onCheckedChange = onToggleInjectSystemTheme
+    )
+
+    GamepadSliderCard(
+        title = stringResource(R.string.settings_overlay_transparency_title),
+        description = stringResource(R.string.settings_overlay_transparency_desc),
+        value = overlayTransparencyPercent.toFloat(),
+        valueRange = SystemSettingsRepository.OVERLAY_TRANSPARENCY_MIN_PERCENT.toFloat()..
+            SystemSettingsRepository.OVERLAY_TRANSPARENCY_MAX_PERCENT.toFloat(),
+        onValueChange = { rawValue ->
+            val rounded = rawValue.roundToInt()
+            if (rounded != overlayTransparencyPercent) {
+                onSetOverlayTransparencyPercent(rounded)
+                maybeShowSixtyNineToast(
+                    nextTransparency = rounded,
+                    nextCardTransparency = overlayCardTransparencyPercent,
+                    nextBlur = overlayBlurPercent
+                )
+            }
+        },
+        valueLabel = "${overlayTransparencyPercent}%",
+        step = 5f,
+        fineStep = 1f,
+        icon = BdsaIcons.Opacity
+    )
+
+    GamepadSliderCard(
+        title = stringResource(R.string.settings_overlay_card_transparency_title),
+        description = stringResource(R.string.settings_overlay_card_transparency_desc),
+        value = overlayCardTransparencyPercent.toFloat(),
+        valueRange = SystemSettingsRepository.OVERLAY_CARD_TRANSPARENCY_MIN_PERCENT.toFloat()..
+            SystemSettingsRepository.OVERLAY_CARD_TRANSPARENCY_MAX_PERCENT.toFloat(),
+        onValueChange = { rawValue ->
+            val rounded = rawValue.roundToInt()
+            if (rounded != overlayCardTransparencyPercent) {
+                onSetOverlayCardTransparencyPercent(rounded)
+                maybeShowSixtyNineToast(
+                    nextTransparency = overlayTransparencyPercent,
+                    nextCardTransparency = rounded,
+                    nextBlur = overlayBlurPercent
+                )
+            }
+        },
+        valueLabel = "${overlayCardTransparencyPercent}%",
+        step = 5f,
+        fineStep = 1f,
+        icon = BdsaIcons.Opacity
+    )
+
+    GamepadSliderCard(
+        title = stringResource(R.string.settings_overlay_blur_title),
+        description = stringResource(R.string.settings_overlay_blur_desc),
+        value = overlayBlurPercent.toFloat(),
+        valueRange = SystemSettingsRepository.OVERLAY_BLUR_MIN_PERCENT.toFloat()..
+            SystemSettingsRepository.OVERLAY_BLUR_MAX_PERCENT.toFloat(),
+        onValueChange = { rawValue ->
+            val rounded = rawValue.roundToInt()
+            if (rounded != overlayBlurPercent) {
+                onSetOverlayBlurPercent(rounded)
+                maybeShowSixtyNineToast(
+                    nextTransparency = overlayTransparencyPercent,
+                    nextCardTransparency = overlayCardTransparencyPercent,
+                    nextBlur = rounded
+                )
+            }
+        },
+        valueLabel = "${overlayBlurPercent}%",
+        step = 5f,
+        fineStep = 1f,
+        icon = BdsaIcons.BlurOn
     )
 }
 

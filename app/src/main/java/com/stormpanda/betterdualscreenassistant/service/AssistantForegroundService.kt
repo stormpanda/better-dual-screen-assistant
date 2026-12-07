@@ -396,6 +396,16 @@ class AssistantForegroundService : Service() {
         }
         serviceScope.launch {
             combine(
+                repository.overlayTransparencyPercent,
+                repository.overlayBlurPercent
+            ) { transparency, blurPercent ->
+                transparency to blurPercent
+            }.collectLatest { (transparency, blurPercent) ->
+                overlayManager.updateAssistantOverlayBackdrop(transparency, blurPercent)
+            }
+        }
+        serviceScope.launch {
+            combine(
                 repository.promotedToManager,
                 repository.screenRecordingState
             ) { promoted, recState ->

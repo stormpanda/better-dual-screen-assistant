@@ -82,6 +82,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import com.stormpanda.betterdualscreenassistant.R
+import com.stormpanda.betterdualscreenassistant.ui.theme.LocalOverlayBackdropSpec
 import com.stormpanda.betterdualscreenassistant.ui.theme.LocalOverlayViewport
 import com.stormpanda.betterdualscreenassistant.ui.theme.LocalTccColors
 import com.stormpanda.betterdualscreenassistant.ui.theme.LocalTccLookSpec
@@ -639,6 +640,7 @@ fun HardwareInfoComponentCard(
 ) {
     val colors = LocalTccColors.current
     val lookSpec = LocalTccLookSpec.current
+    val backdrop = LocalOverlayBackdropSpec.current
     val isRetroid = lookSpec.isRetroid
     val settingsSpec = lookSpec.settingsTab
     val labelStyle = tccTextStyle()
@@ -654,7 +656,7 @@ fun HardwareInfoComponentCard(
                 if (onClick != null && isFocused) {
                     colors.panelBackgroundSelected
                 } else {
-                    colors.panelBackground
+                    colors.panelBackground.copy(alpha = backdrop.cardAlpha)
                 }
             )
             .then(
