@@ -394,6 +394,22 @@ Provides real-time visibility into the privileged execution layer, hardware topo
 
 ---
 
+### 4.8 Category 6: Broadcast Intents
+
+Opt-in external automation interface (placed at the very bottom of the Settings menu) allowing tools like **Key Mapper**, **Tasker**, **MacroDroid**, and `adb` to trigger dual-screen actions without disrupting fullscreen games (see [Broadcast Intents Reference](BROADCAST_INTENTS.md)):
+
+1. **Enable Broadcast Intents (`broadcast_intents_enabled`, default `false`)**:
+   - Dynamically registers/unregisters the external broadcast receiver in `AssistantForegroundService` (zero manifest exposure when off).
+   - Blocks all external intents while the device is asleep or locked (`!isInteractive || isKeyguardLocked`).
+2. **Show Toast Feedback (`broadcast_intents_toast_enabled`, default `true`)**:
+   - Controls confirmation toasts for display and hardware actions; **Screenshot** and **Screen Record** always show toasts for privacy, and **Overlay Control** never toasts.
+3. **Grouped Action Reference with One-Tap Copy**:
+   - **Capture & Recording**: `SCREENSHOT`, `SCREEN_RECORD`
+   - **Dual-Screen Display & Focus**: `DISPLAY_MODE`, `SWAP_SCREENS`, `OVERLAY`, `BRIGHTNESS`
+   - **Handheld Hardware & Gaming Controls**: `CONTROLLER_STYLE`, `TRIGGER_MODE`, `MOUSE_MODE`
+
+---
+
 ## 5. Lifecycle, Persistence & Stock Recovery Guarantees
 
 - **Automatic Boot Startup**: `BootReceiver` listens for `LOCKED_BOOT_COMPLETED`, `BOOT_COMPLETED`, and `MY_PACKAGE_REPLACED` to start `AssistantForegroundService` automatically on device boot or app update.

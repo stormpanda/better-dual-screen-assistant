@@ -528,4 +528,54 @@
     <string name="settings_qs_third_party_empty_desc">Install a compatible third-party plugin APK to add custom toggles here.</string>
     <string name="settings_qs_third_party_tile_desc_format">%1$s • %2$s</string>
     <string name="settings_qs_third_party_plugin_disabled_desc">%1$s — Plugin is disabled in Settings → Plugins</string>
+
+    <!-- Broadcast Intents -->
+    <string name="settings_cat_broadcast_intents">Broadcast Intents</string>
+    <string name="settings_broadcast_info_title">External Automation (Opt-In)</string>
+    <string name="settings_broadcast_info_desc">Allow automation apps such as Key Mapper, Tasker, MacroDroid, or ADB to trigger dual-screen actions via Android broadcast intents. Disabled by default; all external intents are blocked while the device is asleep or locked, and Screenshot / Screen Record always show a toast for privacy.</string>
+    <string name="settings_broadcast_enable_title">Enable Broadcast Intents</string>
+    <string name="settings_broadcast_enable_desc">Dynamically listen for the 9 BDSA broadcast actions below while the assistant service is running</string>
+    <string name="settings_broadcast_toast_title">Show Toast Feedback</string>
+    <string name="settings_broadcast_toast_desc">Display a confirmation toast for display and hardware intents (Screenshot and Screen Record always show a toast)</string>
+    <string name="settings_broadcast_section_capture">Capture &amp; Recording</string>
+    <string name="settings_broadcast_section_display">Dual-Screen Display &amp; Focus</string>
+    <string name="settings_broadcast_section_hardware">Handheld Hardware &amp; Gaming Controls</string>
+    <string name="settings_broadcast_action_copy">Copy</string>
+    <string name="settings_broadcast_copied_toast">Copied %1$s</string>
+
+    <string name="settings_broadcast_item_screenshot_title">Screenshot</string>
+    <string name="settings_broadcast_item_screenshot_desc">Action: %1$s\nExtras: target = top | bottom | both (default: both), combine = true | false (optional override)</string>
+    <string name="settings_broadcast_item_screen_record_title">Screen Record</string>
+    <string name="settings_broadcast_item_screen_record_desc">Action: %1$s\nExtras: action = start | stop | toggle (default: toggle), target = top | bottom | both (default: both)</string>
+    <string name="settings_broadcast_item_display_mode_title">Display Mode</string>
+    <string name="settings_broadcast_item_display_mode_desc">Action: %1$s\nExtras: mode = dual | top_only | bottom_only | toggle_top | toggle_bottom</string>
+    <string name="settings_broadcast_item_swap_screens_title">Swap Screens</string>
+    <string name="settings_broadcast_item_swap_screens_desc">Action: %1$s\nExtras: none (swaps active top and bottom apps)</string>
+    <string name="settings_broadcast_item_overlay_title">Overlay Control</string>
+    <string name="settings_broadcast_item_overlay_desc">Action: %1$s\nExtras: action = toggle | show | hide (default: toggle), tab = mode | settings (optional)</string>
+    <string name="settings_broadcast_item_brightness_title">Per-Display Brightness</string>
+    <string name="settings_broadcast_item_brightness_desc">Action: %1$s\nExtras: display = top | bottom | both (default: both), value = 0–100, delta = ±int, or direction = up | down with step (default: 10)</string>
+    <string name="settings_broadcast_item_controller_style_title">Controller Style</string>
+    <string name="settings_broadcast_item_controller_style_desc">Action: %1$s\nExtras: mode = xbox | standard (%2$s) | disabled | cycle (default: cycle)</string>
+    <string name="settings_broadcast_item_trigger_mode_title">Trigger Mode</string>
+    <string name="settings_broadcast_item_trigger_mode_desc">Action: %1$s\nExtras: mode = analog | digital | both | cycle (default: cycle)</string>
+    <string name="settings_broadcast_item_mouse_mode_title">Mouse Mode</string>
+    <string name="settings_broadcast_item_mouse_mode_desc">Action: %1$s\nExtras: mode = on | off | toggle (default: toggle)</string>
+
+    <!-- Broadcast Intent Runtime Toasts -->
+    <string name="toast_recording_top_started">Recording Top screen started</string>
+    <string name="toast_recording_bottom_started">Recording Bottom screen started</string>
+    <string name="toast_recording_both_started">Recording Both screens started</string>
+    <string name="toast_recording_already_active">Screen recording is already running</string>
+    <string name="toast_display_mode_dual">Display mode: Dual Screen</string>
+    <string name="toast_display_mode_top_only">Display mode: Top Only</string>
+    <string name="toast_display_mode_bottom_only">Display mode: Bottom Only</string>
+    <string name="toast_brightness_top">Top brightness: %1$d%%</string>
+    <string name="toast_brightness_bottom">Bottom brightness: %1$d%%</string>
+    <string name="toast_brightness_both">Brightness: %1$d%%</string>
+    <string name="toast_brightness_both_split">Brightness: Top %1$d%% / Bottom %2$d%%</string>
+    <string name="toast_controller_style_changed">Controller Style: %1$s</string>
+    <string name="toast_trigger_mode_changed">Trigger Mode: %1$s</string>
+    <string name="toast_mouse_mode_enabled">Mouse Mode: ON</string>
+    <string name="toast_mouse_mode_disabled">Mouse Mode: OFF</string>
 </resources>

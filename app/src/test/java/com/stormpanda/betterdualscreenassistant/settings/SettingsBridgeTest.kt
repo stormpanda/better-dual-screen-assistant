@@ -121,6 +121,8 @@ class SettingsBridgeTest {
             tempFahrenheit = true,
             screenshotTargetMode = SystemSettingsRepository.SCREENSHOT_TARGET_BOTH,
             screenshotCombineBoth = true,
+            broadcastIntentsEnabled = true,
+            broadcastIntentsToastEnabled = false,
             promotedToManager = true,
             isMegingiardProviderAvailable = true,
             isClusterTuneInstalled = true,
@@ -156,6 +158,8 @@ class SettingsBridgeTest {
         bridge.setThemeMode(AppThemeOption.AURORA.id)
         bridge.setRememberLastTab(false)
         bridge.setScreenshotCombineBoth(true)
+        bridge.setBroadcastIntentsEnabled(true)
+        bridge.setBroadcastIntentsToastEnabled(false)
         bridge.setOverlayTransparencyPercent(50)
         bridge.setOverlayCardTransparencyPercent(35)
         bridge.setOverlayBlurPercent(75)
@@ -164,6 +168,8 @@ class SettingsBridgeTest {
         assertEquals(AppThemeOption.AURORA.id, repo.themeMode.value)
         assertFalse(repo.rememberLastTab.value)
         assertTrue(repo.screenshotCombineBoth.value)
+        assertTrue(repo.broadcastIntentsEnabled.value)
+        assertFalse(repo.broadcastIntentsToastEnabled.value)
         assertEquals(50, repo.overlayTransparencyPercent.value)
         assertEquals(35, repo.overlayCardTransparencyPercent.value)
         assertEquals(75, repo.overlayBlurPercent.value)
@@ -171,6 +177,8 @@ class SettingsBridgeTest {
         assertEquals(AppThemeOption.AURORA.id, bridge.snapshot.value.themeMode)
         assertFalse(bridge.snapshot.value.rememberLastTab)
         assertTrue(bridge.snapshot.value.screenshotCombineBoth)
+        assertTrue(bridge.snapshot.value.broadcastIntentsEnabled)
+        assertFalse(bridge.snapshot.value.broadcastIntentsToastEnabled)
         assertEquals(50, bridge.snapshot.value.overlayTransparencyPercent)
         assertEquals(35, bridge.snapshot.value.overlayCardTransparencyPercent)
         assertEquals(75, bridge.snapshot.value.overlayBlurPercent)

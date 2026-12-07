@@ -254,6 +254,7 @@ class ScreenOverlayManager(
     private var activeToastView: View? = null
     private var activeToastDisplayId: Int = -1
     private val dismissToastRunnable = Runnable { dismissActiveToast() }
+    private val screenshotInFlight = java.util.concurrent.atomic.AtomicBoolean(false)
     @Volatile
     var isTopScreenBlanked: Boolean = false
         private set
@@ -812,20 +813,32 @@ class ScreenOverlayManager(
         }, 220L)
     }
 
-    fun performSwapScreensWithToast() {
-        hideAssistantOverlay()
-        mainHandler.postDelayed({
+    fun performSwapScreensWithToast(showToast: Boolean = true) {
+        val delayMs = if (isAssistantShowing) {
+            hideAssistantOverlay()
+            220L
+        } else {
+            0L
+        }
+        val runSwap = Runnable {
             Thread {
                 val swapped = repository.swapScreens()
-                mainHandler.post {
-                    if (swapped) {
-                        showBottomToast(context.getString(R.string.toast_swapped_screens))
-                    } else {
-                        showBottomToast(context.getString(R.string.toast_swap_screens_none))
+                if (showToast) {
+                    mainHandler.post {
+                        if (swapped) {
+                            showBottomToast(context.getString(R.string.toast_swapped_screens))
+                        } else {
+                            showBottomToast(context.getString(R.string.toast_swap_screens_none))
+                        }
                     }
                 }
             }.start()
-        }, 220L)
+        }
+        if (delayMs > 0L) {
+            mainHandler.postDelayed(runSwap, delayMs)
+        } else {
+            runSwap.run()
+        }
     }
 
     fun performToggleTouchLockWithToast() {
@@ -846,40 +859,66 @@ class ScreenOverlayManager(
         }
     }
 
-    fun performScreenshotWithToast(targetMode: Int) {
-        hideAssistantOverlay()
+    fun performScreenshotWithToast(
+        targetMode: Int,
+        combineBothOverride: Boolean? = null
+    ) {
+        if (!screenshotInFlight.compareAndSet(false, true)) return
+        val delayMs = if (isAssistantShowing) {
+            hideAssistantOverlay()
+            280L
+        } else {
+            0L
+        }
         val combineBoth = targetMode == SystemSettingsRepository.SCREENSHOT_TARGET_BOTH &&
-            repository.screenshotCombineBoth.value
-        mainHandler.postDelayed({
+            (combineBothOverride ?: repository.screenshotCombineBoth.value)
+        val runCapture = Runnable {
             Thread {
-                val ok = PrivilegedBridge.captureScreenshot(
-                    context = context,
-                    targetMode = targetMode,
-                    combineBoth = combineBoth
-                )
-                val msgRes = if (ok) {
-                    when (targetMode) {
-                        0 -> R.string.toast_screenshot_top_saved
-                        1 -> R.string.toast_screenshot_bottom_saved
-                        else -> R.string.toast_screenshot_both_saved
+                try {
+                    val ok = PrivilegedBridge.captureScreenshot(
+                        context = context,
+                        targetMode = targetMode,
+                        combineBoth = combineBoth
+                    )
+                    val msgRes = if (ok) {
+                        when (targetMode) {
+                            0 -> R.string.toast_screenshot_top_saved
+                            1 -> R.string.toast_screenshot_bottom_saved
+                            else -> R.string.toast_screenshot_both_saved
+                        }
+                    } else {
+                        when (targetMode) {
+                            0 -> R.string.toast_screenshot_top_failed
+                            1 -> R.string.toast_screenshot_bottom_failed
+                            else -> R.string.toast_screenshot_both_failed
+                        }
                     }
-                } else {
-                    when (targetMode) {
-                        0 -> R.string.toast_screenshot_top_failed
-                        1 -> R.string.toast_screenshot_bottom_failed
-                        else -> R.string.toast_screenshot_both_failed
+                    mainHandler.post {
+                        showBottomToast(context.getString(msgRes))
                     }
-                }
-                mainHandler.post {
-                    showBottomToast(context.getString(msgRes))
+                } finally {
+                    screenshotInFlight.set(false)
                 }
             }.start()
-        }, 280L)
+        }
+        if (delayMs > 0L) {
+            mainHandler.postDelayed(runCapture, delayMs)
+        } else {
+            runCapture.run()
+        }
     }
 
-    fun performStartScreenRecording(targetMode: Int) {
-        hideAssistantOverlay()
-        mainHandler.postDelayed({
+    fun performStartScreenRecording(
+        targetMode: Int,
+        showStartToast: Boolean = false
+    ) {
+        val delayMs = if (isAssistantShowing) {
+            hideAssistantOverlay()
+            280L
+        } else {
+            0L
+        }
+        val runStart = Runnable {
             Thread {
                 val ok = repository.startScreenRecording(targetMode)
                 if (!ok) {
@@ -892,9 +931,23 @@ class ScreenOverlayManager(
                         }
                         showBottomToast(context.getString(msgRes))
                     }
+                } else if (showStartToast) {
+                    val msgRes = when (targetMode) {
+                        0 -> R.string.toast_recording_top_started
+                        1 -> R.string.toast_recording_bottom_started
+                        else -> R.string.toast_recording_both_started
+                    }
+                    mainHandler.post {
+                        showBottomToast(context.getString(msgRes))
+                    }
                 }
             }.start()
-        }, 280L)
+        }
+        if (delayMs > 0L) {
+            mainHandler.postDelayed(runStart, delayMs)
+        } else {
+            runStart.run()
+        }
     }
 
     fun performStopScreenRecordingWithToast(reason: String = "user") {
@@ -1041,14 +1094,24 @@ class ScreenOverlayManager(
         mainHandler.post {
             dismissActiveToast()
             val currentProfile = profile
-            val targetBottomDisplayId = currentProfile.bottomDisplayId
-            val wm = getWindowManagerForDisplay(targetBottomDisplayId) ?: return@post
-            val displayContext = getDisplayContext(targetBottomDisplayId)
-            val realSize = getDisplayRealSize(
-                targetBottomDisplayId,
-                fallbackWidth = currentProfile.bottomFallbackWidth,
-                fallbackHeight = currentProfile.bottomFallbackHeight
-            )
+            val useTopDisplay = isBottomScreenBlanked ||
+                runCatching { repository.dualScreenDisplayMode.value == 1 }.getOrDefault(false)
+            val targetDisplayId = if (useTopDisplay) TOP_DISPLAY_ID else currentProfile.bottomDisplayId
+            val wm = getWindowManagerForDisplay(targetDisplayId) ?: return@post
+            val displayContext = getDisplayContext(targetDisplayId)
+            val realSize = if (useTopDisplay) {
+                getDisplayRealSize(
+                    TOP_DISPLAY_ID,
+                    fallbackWidth = 1920,
+                    fallbackHeight = 1080
+                )
+            } else {
+                getDisplayRealSize(
+                    targetDisplayId,
+                    fallbackWidth = currentProfile.bottomFallbackWidth,
+                    fallbackHeight = currentProfile.bottomFallbackHeight
+                )
+            }
             val scale = computeOverlayNormalizedDensity(realSize.x, realSize.y)
 
             val container = FrameLayout(displayContext)
@@ -1090,7 +1153,7 @@ class ScreenOverlayManager(
             try {
                 addOverlayViewWithPrivilegeFallback(wm, container, lp)
                 activeToastView = container
-                activeToastDisplayId = targetBottomDisplayId
+                activeToastDisplayId = targetDisplayId
                 mainHandler.postDelayed(dismissToastRunnable, 2200L)
             } catch (t: Throwable) {
                 Log.e(TAG, "Failed to show bottom toast", t)
