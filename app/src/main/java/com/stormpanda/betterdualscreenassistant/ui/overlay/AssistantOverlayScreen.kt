@@ -164,7 +164,6 @@ fun AssistantOverlayScreen(
     val retroidReadabilityBoost by repository.retroidReadabilityBoost.collectAsState()
     val overlayTransparencyPercent by repository.overlayTransparencyPercent.collectAsState()
     val overlayCardTransparencyPercent by repository.overlayCardTransparencyPercent.collectAsState()
-    val overlayBlurPercent by repository.overlayBlurPercent.collectAsState()
     val customAccentArgb by repository.customAccentArgb.collectAsState()
     val syncedMegingiardOption by repository.syncedMegingiardOption.collectAsState()
     val syncedMegingiardAccentArgb by repository.syncedMegingiardAccentArgb.collectAsState()
@@ -208,13 +207,11 @@ fun AssistantOverlayScreen(
 
     val overlayBackdrop = remember(
         overlayTransparencyPercent,
-        overlayCardTransparencyPercent,
-        overlayBlurPercent
+        overlayCardTransparencyPercent
     ) {
         OverlayBackdropSpec.fromSettings(
             transparencyPercent = overlayTransparencyPercent,
-            cardTransparencyPercent = overlayCardTransparencyPercent,
-            blurPercent = overlayBlurPercent
+            cardTransparencyPercent = overlayCardTransparencyPercent
         )
     }
 
@@ -238,134 +235,134 @@ fun AssistantOverlayScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(colors.primaryBackground.copy(alpha = overlayBackdrop.backgroundAlpha))
-                    .onKeyEvent { event ->
-                        if (event.nativeKeyEvent.action == KeyEvent.ACTION_UP &&
-                            (event.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_BACK ||
-                                event.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_BUTTON_B)
-                        ) {
-                            val pickerToClear = activePluginPicker
-                            if (activeDialog != ActiveDialog.NONE) {
-                                activeDialog = ActiveDialog.NONE
-                                true
-                            } else if (pickerToClear != null) {
-                                pluginRegistry.clearActivePicker(expectedRequestId = pickerToClear.requestId)
-                                true
-                            } else {
-                                onDismissOverlayRequest()
-                                true
-                            }
-                        } else {
-                            false
-                        }
-                    },
-                contentAlignment = Alignment.TopCenter
-            ) {
-                val maxContentWidth = viewport.heightDp * lookSpec.maxContentAspectRatio
-                val contentWidthModifier = if (viewport.widthDp > maxContentWidth) {
-                    Modifier
-                        .width(maxContentWidth)
-                        .fillMaxHeight()
-                } else {
-                    Modifier.fillMaxSize()
-                }
-
-                Column(
-                    modifier = contentWidthModifier.focusProperties {
-                        canFocus = activeDialog == ActiveDialog.NONE && activePluginPicker == null
-                    }
-                ) {
-                    StatusBarRow(
-                        onTimeClick = onCleanMemoryRequest,
-                        isRecording = screenRecordingState.isRecording,
-                        recordingElapsedText = recordingElapsedText,
-                        onStopRecordingClick = onStopScreenRecordingRequest
-                    )
-
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f)
-                            .padding(
-                                start = sidePad,
-                                end = sidePad,
-                                bottom = lookSpec.contentBottomPadding
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (activeTab == 0) {
-                            ScreenControlTab(
-                                profile = profile,
-                                repository = repository,
-                                onSwapScreens = onSwapScreensRequest,
-                                onShowCloseBottomTip = { activeDialog = ActiveDialog.CLOSE_BOTTOM_TIP }
-                            )
-                        } else {
-                            SystemSettingsTab(
-                                profile = profile,
-                                repository = repository,
-                                telemetryMonitor = telemetryMonitor,
-                                recordingElapsedText = recordingElapsedText,
-                                onOpenDialog = { dialog -> activeDialog = dialog },
-                                onCaptureScreenshot = onCaptureScreenshotRequest,
-                                onStopScreenRecording = onStopScreenRecordingRequest,
-                                onOpenScreenCast = onOpenScreenCastRequest,
-                                onDisconnectScreenCast = onDisconnectScreenCastRequest,
-                                onOpenClusterTune = onOpenClusterTuneRequest,
-                                onCleanMemory = onCleanMemoryRequest,
-                                onClearAllTasks = onClearAllTasksRequest,
-                                onToggleTouchLock = onToggleTouchLockRequest
-                            )
-                        }
-                    }
-
-                    NavigationBarSection(
-                        activeTab = activeTab,
-                        showTasksButton = showTasksButton,
-                        showEditButton = showEditButton,
-                        onSelectTab = onSelectTab,
-                        onOpenRecents = onOpenRecentsRequest,
-                        onOpenEdit = onOpenEditRequest,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .then(
-                                if (navSpec.fixedOuterHeight != null) {
-                                    Modifier.height(navSpec.fixedOuterHeight)
+                        .onKeyEvent { event ->
+                            if (event.nativeKeyEvent.action == KeyEvent.ACTION_UP &&
+                                (event.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_BACK ||
+                                    event.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_BUTTON_B)
+                            ) {
+                                val pickerToClear = activePluginPicker
+                                if (activeDialog != ActiveDialog.NONE) {
+                                    activeDialog = ActiveDialog.NONE
+                                    true
+                                } else if (pickerToClear != null) {
+                                    pluginRegistry.clearActivePicker(expectedRequestId = pickerToClear.requestId)
+                                    true
                                 } else {
-                                    Modifier
+                                    onDismissOverlayRequest()
+                                    true
                                 }
-                            )
-                            .padding(
-                                top = navSpec.outerTopPadding,
-                                start = sidePad,
-                                end = sidePad,
-                                bottom = navSpec.outerBottomPadding
-                            )
-                    )
-                }
+                            } else {
+                                false
+                            }
+                        },
+                    contentAlignment = Alignment.TopCenter
+                ) {
+                    val maxContentWidth = viewport.heightDp * lookSpec.maxContentAspectRatio
+                    val contentWidthModifier = if (viewport.widthDp > maxContentWidth) {
+                        Modifier
+                            .width(maxContentWidth)
+                            .fillMaxHeight()
+                    } else {
+                        Modifier.fillMaxSize()
+                    }
 
-                AssistantOverlayDialogHost(
-                    activeDialog = activeDialog,
-                    profile = profile,
-                    repository = repository,
-                    coroutineScope = coroutineScope,
-                    onDismiss = { activeDialog = ActiveDialog.NONE },
-                    onCaptureScreenshotRequest = onCaptureScreenshotRequest,
-                    onStartScreenRecordingRequest = onStartScreenRecordingRequest
-                )
-
-                val currentPluginPicker = activePluginPicker
-                if (activeDialog == ActiveDialog.NONE && currentPluginPicker != null) {
-                    PluginPickerDialogOverlay(
-                        request = currentPluginPicker,
-                        pluginRegistry = pluginRegistry,
-                        coroutineScope = coroutineScope,
-                        onDismiss = {
-                            pluginRegistry.clearActivePicker(expectedRequestId = currentPluginPicker.requestId)
+                    Column(
+                        modifier = contentWidthModifier.focusProperties {
+                            canFocus = activeDialog == ActiveDialog.NONE && activePluginPicker == null
                         }
+                    ) {
+                        StatusBarRow(
+                            onTimeClick = onCleanMemoryRequest,
+                            isRecording = screenRecordingState.isRecording,
+                            recordingElapsedText = recordingElapsedText,
+                            onStopRecordingClick = onStopScreenRecordingRequest
+                        )
+
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
+                                .padding(
+                                    start = sidePad,
+                                    end = sidePad,
+                                    bottom = lookSpec.contentBottomPadding
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (activeTab == 0) {
+                                ScreenControlTab(
+                                    profile = profile,
+                                    repository = repository,
+                                    onSwapScreens = onSwapScreensRequest,
+                                    onShowCloseBottomTip = { activeDialog = ActiveDialog.CLOSE_BOTTOM_TIP }
+                                )
+                            } else {
+                                SystemSettingsTab(
+                                    profile = profile,
+                                    repository = repository,
+                                    telemetryMonitor = telemetryMonitor,
+                                    recordingElapsedText = recordingElapsedText,
+                                    onOpenDialog = { dialog -> activeDialog = dialog },
+                                    onCaptureScreenshot = onCaptureScreenshotRequest,
+                                    onStopScreenRecording = onStopScreenRecordingRequest,
+                                    onOpenScreenCast = onOpenScreenCastRequest,
+                                    onDisconnectScreenCast = onDisconnectScreenCastRequest,
+                                    onOpenClusterTune = onOpenClusterTuneRequest,
+                                    onCleanMemory = onCleanMemoryRequest,
+                                    onClearAllTasks = onClearAllTasksRequest,
+                                    onToggleTouchLock = onToggleTouchLockRequest
+                                )
+                            }
+                        }
+
+                        NavigationBarSection(
+                            activeTab = activeTab,
+                            showTasksButton = showTasksButton,
+                            showEditButton = showEditButton,
+                            onSelectTab = onSelectTab,
+                            onOpenRecents = onOpenRecentsRequest,
+                            onOpenEdit = onOpenEditRequest,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .then(
+                                    if (navSpec.fixedOuterHeight != null) {
+                                        Modifier.height(navSpec.fixedOuterHeight)
+                                    } else {
+                                        Modifier
+                                    }
+                                )
+                                .padding(
+                                    top = navSpec.outerTopPadding,
+                                    start = sidePad,
+                                    end = sidePad,
+                                    bottom = navSpec.outerBottomPadding
+                                )
+                        )
+                    }
+
+                    AssistantOverlayDialogHost(
+                        activeDialog = activeDialog,
+                        profile = profile,
+                        repository = repository,
+                        coroutineScope = coroutineScope,
+                        onDismiss = { activeDialog = ActiveDialog.NONE },
+                        onCaptureScreenshotRequest = onCaptureScreenshotRequest,
+                        onStartScreenRecordingRequest = onStartScreenRecordingRequest
                     )
+
+                    val currentPluginPicker = activePluginPicker
+                    if (activeDialog == ActiveDialog.NONE && currentPluginPicker != null) {
+                        PluginPickerDialogOverlay(
+                            request = currentPluginPicker,
+                            pluginRegistry = pluginRegistry,
+                            coroutineScope = coroutineScope,
+                            onDismiss = {
+                                pluginRegistry.clearActivePicker(expectedRequestId = currentPluginPicker.requestId)
+                            }
+                        )
+                    }
                 }
             }
-        }
         }
     }
 }
@@ -1535,8 +1532,11 @@ private fun FrameRatePanelCard(
         modifier = modifier
             .clip(lookSpec.panelCardShape)
             .background(
-                (if (isFocused) colors.panelBackgroundSelected else colors.panelBackground)
-                    .copy(alpha = backdrop.cardAlpha)
+                if (isFocused) {
+                    colors.panelBackgroundSelected
+                } else {
+                    colors.panelBackground.copy(alpha = backdrop.cardAlpha)
+                }
             )
             .onFocusChanged { isFocused = it.isFocused }
             .onKeyEvent { event ->

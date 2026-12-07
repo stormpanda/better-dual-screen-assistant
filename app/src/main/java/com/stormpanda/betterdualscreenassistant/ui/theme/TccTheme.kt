@@ -657,31 +657,15 @@ val LocalTccColors = compositionLocalOf { PureBlackTccPalette }
 data class OverlayBackdropSpec(
     val transparencyPercent: Int = SystemSettingsRepository.OVERLAY_TRANSPARENCY_MIN_PERCENT,
     val cardTransparencyPercent: Int = SystemSettingsRepository.OVERLAY_CARD_TRANSPARENCY_MIN_PERCENT,
-    val blurPercent: Int = SystemSettingsRepository.OVERLAY_BLUR_MIN_PERCENT,
     val backgroundAlpha: Float = 1f,
-    val cardAlpha: Float = 1f,
-    val backgroundBlurRadius: Float = SystemSettingsRepository.OVERLAY_BLUR_MIN_INTERNAL_RADIUS.toFloat(),
-    val cardBlurRadius: Float = SystemSettingsRepository.OVERLAY_BLUR_MIN_INTERNAL_RADIUS.toFloat()
+    val cardAlpha: Float = 1f
 ) {
     companion object {
         val Opaque = OverlayBackdropSpec()
 
-        fun resolveInternalBlurRadius(blurPercent: Int): Float {
-            val clamped = blurPercent.coerceIn(
-                SystemSettingsRepository.OVERLAY_BLUR_MIN_PERCENT,
-                SystemSettingsRepository.OVERLAY_BLUR_MAX_PERCENT
-            )
-            val span = (
-                SystemSettingsRepository.OVERLAY_BLUR_MAX_INTERNAL_RADIUS -
-                    SystemSettingsRepository.OVERLAY_BLUR_MIN_INTERNAL_RADIUS
-                ).toFloat()
-            return SystemSettingsRepository.OVERLAY_BLUR_MIN_INTERNAL_RADIUS + (clamped / 100f) * span
-        }
-
         fun fromSettings(
             transparencyPercent: Int,
-            cardTransparencyPercent: Int,
-            blurPercent: Int
+            cardTransparencyPercent: Int
         ): OverlayBackdropSpec {
             val clampedTransparency = transparencyPercent.coerceIn(
                 SystemSettingsRepository.OVERLAY_TRANSPARENCY_MIN_PERCENT,
@@ -691,21 +675,13 @@ data class OverlayBackdropSpec(
                 SystemSettingsRepository.OVERLAY_CARD_TRANSPARENCY_MIN_PERCENT,
                 SystemSettingsRepository.OVERLAY_CARD_TRANSPARENCY_MAX_PERCENT
             )
-            val clampedBlurPercent = blurPercent.coerceIn(
-                SystemSettingsRepository.OVERLAY_BLUR_MIN_PERCENT,
-                SystemSettingsRepository.OVERLAY_BLUR_MAX_PERCENT
-            )
-            val internalBlur = resolveInternalBlurRadius(clampedBlurPercent)
             val backgroundOpacity = (100 - clampedTransparency) / 100f
             val cardOpacity = (100 - clampedCardTransparency) / 100f
             return OverlayBackdropSpec(
                 transparencyPercent = clampedTransparency,
                 cardTransparencyPercent = clampedCardTransparency,
-                blurPercent = clampedBlurPercent,
                 backgroundAlpha = backgroundOpacity,
-                cardAlpha = cardOpacity,
-                backgroundBlurRadius = internalBlur,
-                cardBlurRadius = internalBlur
+                cardAlpha = cardOpacity
             )
         }
     }

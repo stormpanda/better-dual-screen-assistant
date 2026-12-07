@@ -2506,25 +2506,14 @@ private fun AppearanceSettingsTabContent(
     val isRetroidLookActive = selectedUiLookPref.resolve(profile) == TccUiLook.RETROID
     val uiLookOptions = TccUiLookPreference.entries
 
-    var wasAllSixtyNine by remember {
-        mutableStateOf(
-            overlayTransparencyPercent == 69 &&
-                overlayCardTransparencyPercent == 69 &&
-                overlayBlurPercent == 69
-        )
-    }
-    LaunchedEffect(
-        overlayTransparencyPercent,
-        overlayCardTransparencyPercent,
-        overlayBlurPercent
+    fun maybeShowSixtyNineToast(
+        nextTransparency: Int,
+        nextCardTransparency: Int,
+        nextBlur: Int
     ) {
-        val isAllSixtyNine = overlayTransparencyPercent == 69 &&
-            overlayCardTransparencyPercent == 69 &&
-            overlayBlurPercent == 69
-        if (isAllSixtyNine && !wasAllSixtyNine) {
+        if (nextTransparency == 69 && nextCardTransparency == 69 && nextBlur == 69) {
             DialogToastManager.show("NICE!")
         }
-        wasAllSixtyNine = isAllSixtyNine
     }
 
     val availableSources = remember(isMegingiardAvailable) {
@@ -2731,6 +2720,11 @@ private fun AppearanceSettingsTabContent(
             val rounded = rawValue.roundToInt()
             if (rounded != overlayTransparencyPercent) {
                 onSetOverlayTransparencyPercent(rounded)
+                maybeShowSixtyNineToast(
+                    nextTransparency = rounded,
+                    nextCardTransparency = overlayCardTransparencyPercent,
+                    nextBlur = overlayBlurPercent
+                )
             }
         },
         valueLabel = "${overlayTransparencyPercent}%",
@@ -2749,6 +2743,11 @@ private fun AppearanceSettingsTabContent(
             val rounded = rawValue.roundToInt()
             if (rounded != overlayCardTransparencyPercent) {
                 onSetOverlayCardTransparencyPercent(rounded)
+                maybeShowSixtyNineToast(
+                    nextTransparency = overlayTransparencyPercent,
+                    nextCardTransparency = rounded,
+                    nextBlur = overlayBlurPercent
+                )
             }
         },
         valueLabel = "${overlayCardTransparencyPercent}%",
@@ -2767,6 +2766,11 @@ private fun AppearanceSettingsTabContent(
             val rounded = rawValue.roundToInt()
             if (rounded != overlayBlurPercent) {
                 onSetOverlayBlurPercent(rounded)
+                maybeShowSixtyNineToast(
+                    nextTransparency = overlayTransparencyPercent,
+                    nextCardTransparency = overlayCardTransparencyPercent,
+                    nextBlur = rounded
+                )
             }
         },
         valueLabel = "${overlayBlurPercent}%",

@@ -690,6 +690,18 @@ class ScreenOverlayManagerTest {
         assertTrue((enterStartLp.flags and WindowManager.LayoutParams.FLAG_DIM_BEHIND) != 0)
         assertEquals(ScreenOverlayManager.BLUR_KEEP_ALIVE_DIM_AMOUNT, enterStartLp.dimAmount, 0.0001f)
         assertEquals(0, enterStartLp.blurBehindRadius)
+
+        // Frame-0 dismissal clears keep-alive blur/dim flags even though blurBehindRadius is still 0
+        assertTrue(
+            ScreenOverlayManager.applyAssistantBlurLayoutParams(
+                lp = enterStartLp,
+                blurBehindRadiusPx = 0,
+                keepBlurLayerAttachedWhenZero = false
+            )
+        )
+        assertEquals(0, enterStartLp.flags and WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+        assertEquals(0, enterStartLp.flags and WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+        assertEquals(0f, enterStartLp.dimAmount, 0.0001f)
     }
 
     @Test

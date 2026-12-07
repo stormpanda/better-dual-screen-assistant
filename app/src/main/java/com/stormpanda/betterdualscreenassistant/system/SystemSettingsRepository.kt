@@ -801,6 +801,33 @@ class SystemSettingsRepository(private val context: Context) {
             PREF_RETROID_READABILITY_BOOST -> {
                 _retroidReadabilityBoost.value = prefs.getBoolean(PREF_RETROID_READABILITY_BOOST, true)
             }
+            PREF_OVERLAY_TRANSPARENCY_PERCENT -> {
+                _overlayTransparencyPercent.value = prefs.getInt(
+                    PREF_OVERLAY_TRANSPARENCY_PERCENT,
+                    OVERLAY_TRANSPARENCY_MIN_PERCENT
+                ).coerceIn(
+                    OVERLAY_TRANSPARENCY_MIN_PERCENT,
+                    OVERLAY_TRANSPARENCY_MAX_PERCENT
+                )
+            }
+            PREF_OVERLAY_CARD_TRANSPARENCY_PERCENT -> {
+                _overlayCardTransparencyPercent.value = prefs.getInt(
+                    PREF_OVERLAY_CARD_TRANSPARENCY_PERCENT,
+                    OVERLAY_CARD_TRANSPARENCY_MIN_PERCENT
+                ).coerceIn(
+                    OVERLAY_CARD_TRANSPARENCY_MIN_PERCENT,
+                    OVERLAY_CARD_TRANSPARENCY_MAX_PERCENT
+                )
+            }
+            PREF_OVERLAY_BLUR_PERCENT -> {
+                _overlayBlurPercent.value = prefs.getInt(
+                    PREF_OVERLAY_BLUR_PERCENT,
+                    OVERLAY_BLUR_DEFAULT_PERCENT
+                ).coerceIn(
+                    OVERLAY_BLUR_MIN_PERCENT,
+                    OVERLAY_BLUR_MAX_PERCENT
+                )
+            }
             PREF_CUSTOM_ACCENT_ARGB -> {
                 val saved = prefs.getInt(
                     PREF_CUSTOM_ACCENT_ARGB,
@@ -1286,6 +1313,27 @@ class SystemSettingsRepository(private val context: Context) {
         _themeMode.value = readSavedThemeMode()
         _uiLookMode.value = prefs.getInt(PREF_UI_LOOK_MODE, 0).coerceIn(0, 2)
         _retroidReadabilityBoost.value = prefs.getBoolean(PREF_RETROID_READABILITY_BOOST, true)
+        _overlayTransparencyPercent.value = prefs.getInt(
+            PREF_OVERLAY_TRANSPARENCY_PERCENT,
+            OVERLAY_TRANSPARENCY_MIN_PERCENT
+        ).coerceIn(
+            OVERLAY_TRANSPARENCY_MIN_PERCENT,
+            OVERLAY_TRANSPARENCY_MAX_PERCENT
+        )
+        _overlayCardTransparencyPercent.value = prefs.getInt(
+            PREF_OVERLAY_CARD_TRANSPARENCY_PERCENT,
+            OVERLAY_CARD_TRANSPARENCY_MIN_PERCENT
+        ).coerceIn(
+            OVERLAY_CARD_TRANSPARENCY_MIN_PERCENT,
+            OVERLAY_CARD_TRANSPARENCY_MAX_PERCENT
+        )
+        _overlayBlurPercent.value = prefs.getInt(
+            PREF_OVERLAY_BLUR_PERCENT,
+            OVERLAY_BLUR_DEFAULT_PERCENT
+        ).coerceIn(
+            OVERLAY_BLUR_MIN_PERCENT,
+            OVERLAY_BLUR_MAX_PERCENT
+        )
         _customAccentArgb.value = prefs.getInt(
             PREF_CUSTOM_ACCENT_ARGB,
             DEFAULT_MEGINGIARD_ACCENT_ARGB

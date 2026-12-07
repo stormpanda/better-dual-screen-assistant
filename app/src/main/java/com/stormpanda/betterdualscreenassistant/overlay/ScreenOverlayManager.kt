@@ -219,8 +219,8 @@ class ScreenOverlayManager(
                 SystemSettingsRepository.OVERLAY_TRANSPARENCY_MAX_PERCENT
             )
             if (clampedTransparency <= 0) return 0
-            val internalRadius = com.stormpanda.betterdualscreenassistant.ui.theme.OverlayBackdropSpec
-                .resolveInternalBlurRadius(blurPercent)
+            val internalRadius = SystemSettingsRepository
+                .resolveOverlayBlurInternalRadius(blurPercent)
             if (internalRadius <= 0f) return 0
             val scale = computeOverlayNormalizedDensity(widthPx, heightPx)
             return (internalRadius * scale).roundToInt().coerceAtLeast(1)
@@ -498,7 +498,7 @@ class ScreenOverlayManager(
                 assistantLayoutParams = lp
                 isAssistantShowing = true
                 if (shouldAnimateBlurIn) {
-                    assistantBlurAnimator = ValueAnimator.ofInt(0, targetBlurPx).apply {
+                    val animator = ValueAnimator.ofInt(0, targetBlurPx).apply {
                         duration = FADE_DURATION_MS
                         interpolator = DecelerateInterpolator()
                         addUpdateListener { anim ->
@@ -526,8 +526,9 @@ class ScreenOverlayManager(
                                 }
                             }
                         })
-                        start()
                     }
+                    assistantBlurAnimator = animator
+                    animator.start()
                 }
                 PrivilegedBridge.setFpsTrackingActive(true)
                 val pluginRegistry = PluginRegistry.getInstance(context)
@@ -588,7 +589,7 @@ class ScreenOverlayManager(
             if (lp != null && lp.blurBehindRadius > 0) {
                 val startBlurPx = lp.blurBehindRadius
                 val exitWm = getWindowManagerForDisplay(bottomDisplayId)
-                exitingBlurAnimator = ValueAnimator.ofInt(startBlurPx, 0).apply {
+                val animator = ValueAnimator.ofInt(startBlurPx, 0).apply {
                     duration = FADE_DURATION_MS
                     interpolator = AccelerateInterpolator()
                     addUpdateListener { anim ->
@@ -613,7 +614,20 @@ class ScreenOverlayManager(
                             }
                         }
                     })
-                    start()
+                }
+                exitingBlurAnimator = animator
+                animator.start()
+            } else if (
+                lp != null &&
+                applyAssistantBlurLayoutParams(
+                    lp = lp,
+                    blurBehindRadiusPx = 0,
+                    keepBlurLayerAttachedWhenZero = false
+                )
+            ) {
+                try {
+                    getWindowManagerForDisplay(bottomDisplayId)?.updateViewLayout(view, lp)
+                } catch (_: Throwable) {
                 }
             }
 

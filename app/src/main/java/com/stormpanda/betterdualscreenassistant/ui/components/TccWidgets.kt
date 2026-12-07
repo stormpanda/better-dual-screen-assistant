@@ -653,11 +653,11 @@ fun HardwareInfoComponentCard(
         modifier = modifier
             .clip(lookSpec.panelCardShape)
             .background(
-                (if (onClick != null && isFocused) {
+                if (onClick != null && isFocused) {
                     colors.panelBackgroundSelected
                 } else {
-                    colors.panelBackground
-                }).copy(alpha = backdrop.cardAlpha)
+                    colors.panelBackground.copy(alpha = backdrop.cardAlpha)
+                }
             )
             .then(
                 if (onClick != null) {

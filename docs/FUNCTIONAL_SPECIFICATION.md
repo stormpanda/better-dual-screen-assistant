@@ -363,6 +363,11 @@ Controls theming for both the Companion Settings App and the Bottom-Screen Overl
    - When enabled, compiles a 60-color Material You / Monet tonal palette from the active theme's background, surface, primary, and accent colors and registers an Android 13 `FabricatedOverlay` (`com.android.shell:os_theme`) + SystemUI neutral/accent overlays via `PrivilegedHelperMain`, while synchronizing system Dark/Light mode (`UiModeManager`).
    - Styles Android SystemUI (Quick Settings shade, notification cards, volume dialog, lockscreen), the Android Settings app, and Material You dynamic-color apps to match the selected theme.
    - Automatically removed and restored to stock when toggled off or if Better Dual Screen Assistant is uninstalled or force-stopped.
+4. **Overlay Backdrop Transparency & Blur**:
+   - **Overlay Background Transparency (`overlay_transparency_percent`, `0%..100%`, default `0%`)**: Independently adjusts the opacity of the bottom-screen overlay canvas so underlying apps show through.
+   - **Overlay Card Transparency (`overlay_card_transparency_percent`, `0%..100%`, default `0%`)**: Independently adjusts the opacity of overlay panel cards over the canvas while preserving gamepad focus highlight visibility.
+   - **Overlay Blur (`overlay_blur_percent`, `0%..100%`, default `30%`)**: Applies a hardware window-behind blur (`FLAG_BLUR_BEHIND` paired with a keep-alive `FLAG_DIM_BEHIND` layer) whenever background transparency is above `0%`, scaled per display normalized density and animated smoothly with the overlay slide enter/exit transition.
+   - All three sliders support `5%` D-pad steps with `L2` held for `1%` fine adjustment.
 
 ---
 
