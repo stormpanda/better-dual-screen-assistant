@@ -458,7 +458,7 @@
     <string name="gamepad_search_placeholder">搜尋</string>
     <string name="gamepad_search_clear">清除搜尋</string>
     <string name="gamepad_category_all">全部</string>
-    <string name="gamepad_slider_fine_adjustment_toast">使用 L2 / R2 進行微調</string>
+    <string name="gamepad_slider_fine_adjustment_toast">按住 L2 進行微調</string>
     <string name="gamepad_reorder_empty">沒有可排序的項目</string>
 
     <!-- Updates Settings (Megingiard parity) -->

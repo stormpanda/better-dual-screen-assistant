@@ -470,7 +470,7 @@
     <string name="gamepad_search_placeholder">Поиск</string>
     <string name="gamepad_search_clear">Очистить поиск</string>
     <string name="gamepad_category_all">Все</string>
-    <string name="gamepad_slider_fine_adjustment_toast">Для точной настройки используйте L2/R2</string>
+    <string name="gamepad_slider_fine_adjustment_toast">Удерживайте L2 для точной настройки</string>
     <string name="gamepad_reorder_empty">Нет элементов для перестановки</string>
 
     <!-- Updates Settings (Megingiard parity) -->

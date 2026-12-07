@@ -2734,7 +2734,8 @@ private fun AppearanceSettingsTabContent(
             }
         },
         valueLabel = "${overlayTransparencyPercent}%",
-        step = 1f,
+        step = 5f,
+        fineStep = 1f,
         icon = BdsaIcons.Opacity
     )
 
@@ -2751,7 +2752,8 @@ private fun AppearanceSettingsTabContent(
             }
         },
         valueLabel = "${overlayCardTransparencyPercent}%",
-        step = 1f,
+        step = 5f,
+        fineStep = 1f,
         icon = BdsaIcons.Opacity
     )
 
