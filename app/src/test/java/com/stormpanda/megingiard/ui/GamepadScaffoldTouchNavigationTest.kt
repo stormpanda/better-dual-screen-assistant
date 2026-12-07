@@ -1164,6 +1164,74 @@ class GamepadScaffoldTouchNavigationTest {
         )
     }
 
+    @Test
+    @Config(qualifiers = "w832dp-h468dp-369dpi")
+    fun `GamepadLazyDeck lazily composes only visible cards initially and scrolls smoothly on D-pad navigation`() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        activeControllers.add(controller)
+        val activity = controller.get()
+        val recordedKeys = mutableMapOf<Int, String>()
+
+        activity.setContent {
+            val colors = paletteFor(ThemeMode.DARK)
+            CompositionLocalProvider(LocalAppColors provides colors) {
+                MaterialTheme(colorScheme = colorSchemeFor(colors)) {
+                    GamepadTwoPaneScaffold(
+                        scrollableDeck = false,
+                        navigationKey = emptyList<TestSubPage>(),
+                        categoryKey = TestCategory.GENERAL,
+                        savedFocusKeys = recordedKeys,
+                        onRecordFocusedKey = remember(recordedKeys) {
+                            { depth, key ->
+                                if (key is String) recordedKeys[depth] = key
+                            }
+                        },
+                        sidebarContent = {
+                            GamepadCategoryTile(
+                                title = "General",
+                                icon = BdsaIcons.Tune,
+                                selected = true,
+                                onClick = {}
+                            )
+                        },
+                        content = {
+                            GamepadLazyDeck(title = "General") {
+                                items(20, key = { idx -> "lazy_item_$idx" }) { idx ->
+                                    GamepadToggleCard(
+                                        title = "Lazy Card $idx",
+                                        checked = idx % 2 == 0,
+                                        onCheckedChange = {},
+                                        itemKey = "lazy_item_$idx",
+                                        modifier = Modifier.firstDeckItem(isFirst = idx == 0)
+                                    )
+                                }
+                            }
+                        }
+                    )
+                }
+            }
+        }
+
+        idleCompose(activity, 250)
+        assertNotNull("First lazy card should be composed initially", findNodeWithTextOrNull(activity, "Lazy Card 0"))
+        assertNull(
+            "Far off-screen card #18 must NOT be eagerly composed on initial frame",
+            findNodeWithTextOrNull(activity, "Lazy Card 18")
+        )
+
+        // Enter deck and navigate down 18 times to reach Lazy Card 18
+        sendKey(activity, KeyEvent.KEYCODE_DPAD_RIGHT)
+        idleCompose(activity, 100)
+        assertEquals("lazy_item_0", recordedKeys[0])
+
+        repeat(18) {
+            sendKey(activity, KeyEvent.KEYCODE_DPAD_DOWN)
+            idleCompose(activity, 80)
+        }
+        assertNotNull("Lazy Card 18 should compose and scroll into view on D-pad Down", findNodeWithTextOrNull(activity, "Lazy Card 18"))
+        assertEquals("lazy_item_18", recordedKeys[0])
+    }
+
     private fun resetSystemSettingsRepositorySingleton() {
         try {
             val field = SystemSettingsRepository::class.java.getDeclaredField("instance").apply {

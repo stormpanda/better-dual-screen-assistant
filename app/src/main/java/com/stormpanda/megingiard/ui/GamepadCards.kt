@@ -2,12 +2,11 @@ package com.stormpanda.megingiard.ui
 
 import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -141,36 +140,10 @@ fun GamepadFocusCard(
         onFocusChanged?.invoke(isFocused)
     }
 
-    val animatedBorderWidthState = animateDpAsState(
-        targetValue = if (isEffectivelyFocused) GC_FOCUS_BORDER_WIDTH else GC_DEFAULT_BORDER_WIDTH,
+    val focusProgressState = animateFloatAsState(
+        targetValue = if (isEffectivelyFocused) 1f else 0f,
         animationSpec = tween(GC_ANIM_DURATION_MS),
-        label = "cardBorderWidth",
-    )
-    val animatedBorderColorState = animateColorAsState(
-        targetValue = if (isEffectivelyFocused) colors.accent else unfocusedBorderColor,
-        animationSpec = tween(GC_ANIM_DURATION_MS),
-        label = "cardBorderColor",
-    )
-    val animatedBgColorState =
-        if (cardBgColor == null) {
-            val targetBg =
-                if (isEffectivelyFocused) {
-                    colors.surface.copy(alpha = GC_CARD_FOCUSED_BG_ALPHA)
-                } else {
-                    colors.surface.copy(alpha = GC_CARD_UNFOCUSED_BG_ALPHA)
-                }
-            animateColorAsState(
-                targetValue = targetBg,
-                animationSpec = tween(GC_ANIM_DURATION_MS),
-                label = "cardBgColor",
-            )
-        } else {
-            null
-        }
-    val animatedElevationState = animateDpAsState(
-        targetValue = if (isEffectivelyFocused) GC_FOCUS_ELEVATION else GC_DEFAULT_ELEVATION,
-        animationSpec = tween(GC_ANIM_DURATION_MS),
-        label = "cardElevation",
+        label = "cardFocusProgress",
     )
 
     var lastCustomConsumedDownKeyCode by remember { mutableIntStateOf(0) }
@@ -262,19 +235,26 @@ fun GamepadFocusCard(
             )
         }
 
+    val unfocusedBgColor = colors.surface.copy(alpha = GC_CARD_UNFOCUSED_BG_ALPHA)
+    val focusedBgColor = colors.surface.copy(alpha = GC_CARD_FOCUSED_BG_ALPHA)
+
     val baseCardModifier =
         if (clipToShape) {
-            val bgColor = cardBgColor ?: animatedBgColorState!!.value
+            val progress = focusProgressState.value
+            val bgColor = cardBgColor ?: lerp(unfocusedBgColor, focusedBgColor, progress)
+            val borderColor = lerp(unfocusedBorderColor, colors.accent, progress)
+            val borderWidth = GC_DEFAULT_BORDER_WIDTH + (GC_FOCUS_BORDER_WIDTH - GC_DEFAULT_BORDER_WIDTH) * progress
             modifier
                 .graphicsLayer {
-                    this.shadowElevation = animatedElevationState.value.toPx()
+                    this.shadowElevation =
+                        (GC_DEFAULT_ELEVATION + (GC_FOCUS_ELEVATION - GC_DEFAULT_ELEVATION) * focusProgressState.value).toPx()
                     this.shape = shape
                     this.clip = false
                 }.background(bgColor, shape)
                 .clip(shape)
                 .border(
-                    width = animatedBorderWidthState.value,
-                    color = animatedBorderColorState.value,
+                    width = borderWidth,
+                    color = borderColor,
                     shape = shape,
                 )
         } else {
@@ -282,13 +262,16 @@ fun GamepadFocusCard(
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = GC_CARD_MIN_HEIGHT)
                 .graphicsLayer {
-                    this.shadowElevation = animatedElevationState.value.toPx()
+                    this.shadowElevation =
+                        (GC_DEFAULT_ELEVATION + (GC_FOCUS_ELEVATION - GC_DEFAULT_ELEVATION) * focusProgressState.value).toPx()
                     this.shape = shape
                     this.clip = false
                 }.drawBehind {
-                    val bgColor = cardBgColor ?: animatedBgColorState!!.value
-                    val borderColor = animatedBorderColorState.value
-                    val borderWidthPx = animatedBorderWidthState.value.toPx()
+                    val progress = focusProgressState.value
+                    val bgColor = cardBgColor ?: lerp(unfocusedBgColor, focusedBgColor, progress)
+                    val borderColor = lerp(unfocusedBorderColor, colors.accent, progress)
+                    val borderWidthPx =
+                        (GC_DEFAULT_BORDER_WIDTH + (GC_FOCUS_BORDER_WIDTH - GC_DEFAULT_BORDER_WIDTH) * progress).toPx()
                     if (shape == GC_CARD_SHAPE) {
                         val cornerRadius = CornerRadius(GC_CARD_CORNER.toPx())
                         drawRoundRect(

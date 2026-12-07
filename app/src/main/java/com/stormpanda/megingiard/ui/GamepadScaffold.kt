@@ -3,7 +3,7 @@ package com.stormpanda.megingiard.ui
 import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -29,6 +29,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -63,6 +67,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.KeyEventType
@@ -304,6 +309,109 @@ fun GamepadDeck(
 )
 
 /**
+ * Lazy-loading right-pane deck container backed by [LazyColumn] for long settings lists,
+ * composing only visible cards to eliminate initial-open and tab-switch frame stalls.
+ */
+@OptIn(ExperimentalComposeUiApi::class, ExperimentalFoundationApi::class)
+@Composable
+fun GamepadLazyDeck(
+    breadcrumbs: List<String> = emptyList(),
+    modifier: Modifier = Modifier,
+    listState: LazyListState = rememberLazyListState(),
+    content: LazyListScope.() -> Unit,
+) {
+    val breadcrumbConsumer = LocalBreadcrumbConsumer.current
+    if (breadcrumbConsumer != null && breadcrumbs.isNotEmpty()) {
+        DisposableEffect(breadcrumbs) {
+            breadcrumbConsumer(breadcrumbs)
+            onDispose { }
+        }
+    }
+    val showLocalHeader = breadcrumbConsumer == null && breadcrumbs.isNotEmpty()
+
+    val bringIntoViewSpec = rememberGamepadBringIntoViewSpec()
+    val parentRequester = LocalFirstContentRequester.current
+    val localRequester = remember { FocusRequester() }
+    val effectiveRequester = parentRequester ?: localRequester
+    val inputModeManager = LocalInputModeManager.current
+
+    if (parentRequester == null) {
+        LaunchedEffect(Unit) {
+            inputModeManager.requestInputMode(InputMode.Keyboard)
+            try {
+                effectiveRequester.requestFocus()
+                AppLog.d(TAG, "GamepadLazyDeck: standalone deck initial focus requested")
+            } catch (_: IllegalStateException) {
+                delay(GS_INITIAL_FOCUS_DELAY_MS)
+                try {
+                    effectiveRequester.requestFocus()
+                    AppLog.d(TAG, "GamepadLazyDeck: standalone deck initial focus retry succeeded")
+                } catch (_: IllegalStateException) {
+                    AppLog.d(TAG, "GamepadLazyDeck: focus requester unattached on standalone deck initial focus")
+                }
+            }
+        }
+
+        LaunchedEffect(Unit) {
+            PrimaryOverlayInputBridge.focusRecoveryEvents.collect {
+                inputModeManager.requestInputMode(InputMode.Keyboard)
+                try {
+                    effectiveRequester.requestFocus()
+                    AppLog.d(TAG, "GamepadLazyDeck: focus recovered on standalone deck")
+                } catch (_: IllegalStateException) {
+                    AppLog.d(TAG, "GamepadLazyDeck: effectiveRequester unattached on standalone focus recovery")
+                }
+            }
+        }
+    }
+
+    CompositionLocalProvider(
+        LocalBringIntoViewSpec provides bringIntoViewSpec,
+        LocalFirstContentRequester provides effectiveRequester,
+    ) {
+        LazyColumn(
+            state = listState,
+            modifier = modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = GS_DECK_PADDING_H,
+                end = GS_DECK_PADDING_H,
+                top = if (showLocalHeader) GS_DECK_PADDING_V else GS_DECK_TOP_CLEARANCE,
+                bottom = GS_DECK_PADDING_V,
+            ),
+            verticalArrangement = Arrangement.spacedBy(GS_DECK_SPACING),
+        ) {
+            if (showLocalHeader) {
+                item(key = "__local_deck_header__") {
+                    val activeLocale = LocalConfiguration.current.locales.get(0) ?: Locale.getDefault()
+                    GamepadSectionHeader(
+                        text = breadcrumbs.joinToString("  ›  ") { it.uppercase(activeLocale) },
+                        color = LocalAppColors.current.accent,
+                    )
+                }
+            }
+
+            content()
+        }
+    }
+}
+
+/**
+ * Convenience overload of [GamepadLazyDeck] for root sidebar categories with a single title.
+ */
+@Composable
+fun GamepadLazyDeck(
+    title: String,
+    modifier: Modifier = Modifier,
+    listState: LazyListState = rememberLazyListState(),
+    content: LazyListScope.() -> Unit,
+) = GamepadLazyDeck(
+    breadcrumbs = if (title.isNotBlank()) listOf(title) else emptyList(),
+    modifier = modifier,
+    listState = listState,
+    content = content,
+)
+
+/**
  * Unified gamepad-first category sidebar item tile used across split-screen dialogs and editors.
  */
 @Composable
@@ -323,20 +431,18 @@ fun GamepadCategoryTile(
     val isAutoSelectSuppressed = LocalSuppressCategoryAutoSelect.current
     val inputModeManager = LocalInputModeManager.current
 
-    val animatedBgState = animateColorAsState(
-        targetValue =
-            when {
-                selected && isFocused -> colors.accent.copy(alpha = GS_SIDEBAR_SELECTED_FOCUSED_ALPHA)
-                selected -> colors.accent.copy(alpha = GS_SIDEBAR_SELECTED_ALPHA)
-                isFocused -> colors.surface.copy(alpha = GS_CARD_FOCUSED_BG_ALPHA)
-                else -> Color.Transparent
-            },
-        label = "catBg",
+    val focusProgressState = animateFloatAsState(
+        targetValue = if (isFocused) 1f else 0f,
+        animationSpec = tween(GC_ANIM_DURATION_MS),
+        label = "catFocusProgress",
     )
-    val animatedBorderColorState = animateColorAsState(
-        targetValue = if (isFocused) colors.accent else Color.Transparent,
-        label = "catBorder",
-    )
+    val unfocusedBg = if (selected) colors.accent.copy(alpha = GS_SIDEBAR_SELECTED_ALPHA) else Color.Transparent
+    val focusedBg =
+        if (selected) {
+            colors.accent.copy(alpha = GS_SIDEBAR_SELECTED_FOCUSED_ALPHA)
+        } else {
+            colors.surface.copy(alpha = GS_CARD_FOCUSED_BG_ALPHA)
+        }
 
     val requesterModifier =
         if (activeCategoryRequester != null && selected) {
@@ -368,16 +474,17 @@ fun GamepadCategoryTile(
                 .fillMaxWidth()
                 .height(GS_SIDEBAR_ITEM_HEIGHT)
                 .drawBehind {
+                    val progress = focusProgressState.value
                     val cornerRadius = CornerRadius(GS_SIDEBAR_CORNER.toPx())
                     drawRoundRect(
-                        color = animatedBgState.value,
+                        color = lerp(unfocusedBg, focusedBg, progress),
                         cornerRadius = cornerRadius,
                     )
-                    if (isFocused) {
+                    if (isFocused || progress > 0f) {
                         val stroke = GS_FOCUS_STROKE_WIDTH.toPx()
                         val half = stroke / 2f
                         drawRoundRect(
-                            color = animatedBorderColorState.value,
+                            color = lerp(Color.Transparent, colors.accent, progress),
                             topLeft = Offset(half, half),
                             size = Size(size.width - stroke, size.height - stroke),
                             cornerRadius = cornerRadius,
