@@ -307,6 +307,7 @@ data class SettingsSnapshot(
         )
 
         private fun encodePluginsJson(plugins: List<RegisteredPlugin>): String {
+            if (plugins.isEmpty()) return ""
             val arr = JSONArray()
             for (plugin in plugins) {
                 val obj = JSONObject().apply {
@@ -730,7 +731,7 @@ internal class InProcessSettingsBridge(
 internal class RemoteSettingsBridge(
     private val appContext: Context
 ) : SettingsBridge {
-    private val _snapshot = MutableStateFlow(fetchSnapshotSync() ?: SettingsSnapshot())
+    private val _snapshot = MutableStateFlow(SettingsSnapshot())
     override val snapshot: StateFlow<SettingsSnapshot> = _snapshot.asStateFlow()
 
     private val callbackBinder = object : Binder() {
@@ -763,20 +764,6 @@ internal class RemoteSettingsBridge(
         } catch (_: Throwable) {
             null
         }
-    }
-
-    private fun fetchSnapshotSync(): SettingsSnapshot? {
-        val result = try {
-            appContext.contentResolver.call(
-                SettingsBridgeProvider.URI,
-                SettingsBridgeProvider.METHOD_GET_SNAPSHOT,
-                null,
-                null
-            )
-        } catch (_: Throwable) {
-            null
-        } ?: return null
-        return SettingsSnapshot.fromBundle(result)
     }
 
     override fun attachClient(activityToken: Int) {

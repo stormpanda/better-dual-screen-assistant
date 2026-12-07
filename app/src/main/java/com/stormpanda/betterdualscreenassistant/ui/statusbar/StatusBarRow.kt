@@ -1,5 +1,6 @@
 package com.stormpanda.betterdualscreenassistant.ui.statusbar
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
@@ -9,6 +10,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -70,8 +72,10 @@ import com.stormpanda.betterdualscreenassistant.ui.theme.supportsRetroidPixelLab
 import com.stormpanda.betterdualscreenassistant.ui.theme.tccDisplayTextStyle
 import com.stormpanda.betterdualscreenassistant.ui.theme.tccDrawable
 import com.stormpanda.betterdualscreenassistant.ui.theme.tccTextStyle
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -133,7 +137,13 @@ fun StatusBarRow(
     var wifiSignalLevel by remember { mutableIntStateOf(-1) }
     var isNetworkConnected by remember { mutableStateOf(false) }
     var netSpeedText by remember { mutableStateOf("0.0KB/S") }
-    var isBluetoothConnected by remember { mutableStateOf(checkBluetoothConnected(context)) }
+    var isBluetoothConnected by remember { mutableStateOf(false) }
+
+    LaunchedEffect(context) {
+        isBluetoothConnected = withContext(Dispatchers.IO) {
+            checkBluetoothConnected(context)
+        }
+    }
 
     DisposableEffect(context, activeLocale) {
         val receiver = object : BroadcastReceiver() {
@@ -198,7 +208,6 @@ fun StatusBarRow(
                 plugged != 0
         }
         wifiSignalLevel = readWifiSignalLevel(context)
-        isBluetoothConnected = checkBluetoothConnected(context)
 
         val cm = context.getSystemService(ConnectivityManager::class.java)
         val netCallback = object : ConnectivityManager.NetworkCallback() {
@@ -566,9 +575,12 @@ private fun checkNetworkConnected(context: Context): Boolean {
 @SuppressLint("MissingPermission")
 private fun checkBluetoothConnected(context: Context): Boolean {
     return try {
+        if (context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
+            return false
+        }
         val bm = context.getSystemService(BluetoothManager::class.java) ?: return false
         val adapter = bm.adapter ?: return false
-        if (!adapter.isEnabled) return false
+        if (adapter.state != BluetoothAdapter.STATE_ON) return false
         val profiles = intArrayOf(
             BluetoothProfile.HEADSET,
             BluetoothProfile.A2DP,

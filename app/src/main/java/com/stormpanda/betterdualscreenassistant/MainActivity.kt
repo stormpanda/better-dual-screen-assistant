@@ -9,6 +9,7 @@ import android.graphics.Color as AndroidColor
 import android.net.Uri
 import android.os.Bundle
 import android.os.PowerManager
+import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
 import android.view.Display
@@ -52,6 +53,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -170,6 +173,7 @@ import com.stormpanda.megingiard.ui.GamepadColorSwatch
 import com.stormpanda.megingiard.ui.GamepadDeck
 import com.stormpanda.megingiard.ui.GamepadFocusCard
 import com.stormpanda.megingiard.ui.GamepadInfoBox
+import com.stormpanda.megingiard.ui.GamepadLazyDeck
 import com.stormpanda.megingiard.ui.GamepadPill
 import com.stormpanda.megingiard.ui.GamepadSectionHeader
 import com.stormpanda.megingiard.ui.GamepadSliderCard
@@ -193,12 +197,38 @@ import com.stormpanda.megingiard.AppLog
 import com.stormpanda.megingiard.update.AppReleaseInfo
 import com.stormpanda.megingiard.update.UpdateManager
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 class MainActivity : ComponentActivity() {
     private lateinit var settingsBridge: SettingsBridge
+    private var lastReportedUiActive: Boolean = false
+    private var hasPendingUiDeactivateFlush: Boolean = false
+
+    private fun reportSettingsUiActive(active: Boolean, flushIfInactive: Boolean = true) {
+        if (!::settingsBridge.isInitialized) return
+        if (active) {
+            if (lastReportedUiActive) return
+            lastReportedUiActive = true
+            hasPendingUiDeactivateFlush = false
+            settingsBridge.setSettingsUiActive(
+                activityToken = System.identityHashCode(this),
+                active = true,
+                flushIfInactive = flushIfInactive
+            )
+        } else {
+            if (!lastReportedUiActive && (!flushIfInactive || !hasPendingUiDeactivateFlush)) return
+            lastReportedUiActive = false
+            hasPendingUiDeactivateFlush = !flushIfInactive
+            settingsBridge.setSettingsUiActive(
+                activityToken = System.identityHashCode(this),
+                active = false,
+                flushIfInactive = flushIfInactive
+            )
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(
@@ -220,7 +250,6 @@ class MainActivity : ComponentActivity() {
         settingsBridge = SettingsBridge.create(applicationContext).also {
             it.attachClient(System.identityHashCode(this))
         }
-        ensureOverlayStateForDisplay()
 
         setContent {
             val snapshot by settingsBridge.snapshot.collectAsState()
@@ -294,20 +323,17 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        settingsBridge.setSettingsUiActive(System.identityHashCode(this), active = true)
-        settingsBridge.refreshMegingiardSyncedTheme()
-        settingsBridge.refreshClusterTuneInstalled()
+        reportSettingsUiActive(active = true)
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) {
             if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-                settingsBridge.setSettingsUiActive(System.identityHashCode(this), active = true)
+                reportSettingsUiActive(active = true)
             }
         } else {
-            settingsBridge.setSettingsUiActive(
-                activityToken = System.identityHashCode(this),
+            reportSettingsUiActive(
                 active = false,
                 flushIfInactive = !isChangingConfigurations
             )
@@ -317,8 +343,7 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         val token = System.identityHashCode(this)
         val flush = !isChangingConfigurations
-        settingsBridge.setSettingsUiActive(
-            activityToken = token,
+        reportSettingsUiActive(
             active = false,
             flushIfInactive = flush
         )
@@ -370,7 +395,8 @@ class MainActivity : ComponentActivity() {
 
     override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean {
         val handled = PrimaryOverlayInputBridge.processGenericMotionEvent(ev) { action, keyCode ->
-            dispatchKeyEvent(KeyEvent(action, keyCode))
+            val now = SystemClock.uptimeMillis()
+            dispatchKeyEvent(KeyEvent(now, now, action, keyCode, 0))
         }
         return if (handled) true else super.dispatchGenericMotionEvent(ev)
     }
@@ -428,8 +454,7 @@ class MainActivity : ComponentActivity() {
         val token = System.identityHashCode(this)
         val flush = !isChangingConfigurations
         if (::settingsBridge.isInitialized) {
-            settingsBridge.setSettingsUiActive(
-                activityToken = token,
+            reportSettingsUiActive(
                 active = false,
                 flushIfInactive = flush
             )
@@ -599,11 +624,11 @@ private fun BetterDualScreenSettingsScreen(bridge: SettingsBridge) {
 
     var selectedCategory by rememberSaveable { mutableStateOf(LauncherCategory.GENERAL) }
     var subPageStack by rememberSaveable { mutableStateOf<List<LauncherSubPage>>(emptyList()) }
-    var savedDeckFocusKeys by rememberSaveable(
-        stateSaver = listSaver<Map<Int, String>, Any>(
+    val savedDeckFocusKeys = rememberSaveable(
+        saver = listSaver<MutableMap<Int, String>, Any>(
             save = { map -> map.entries.flatMap { (depth, key) -> listOf(depth, key) } },
             restore = { flat ->
-                buildMap {
+                mutableMapOf<Int, String>().apply {
                     var i = 0
                     while (i + 1 < flat.size) {
                         val depth = flat[i] as? Int
@@ -616,9 +641,25 @@ private fun BetterDualScreenSettingsScreen(bridge: SettingsBridge) {
                 }
             }
         )
-    ) { mutableStateOf(emptyMap()) }
+    ) { mutableMapOf() }
     val currentSubPage = subPageStack.lastOrNull()
     var isVisualReorderGridActive by remember { mutableStateOf(false) }
+
+    val generalListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
+    val appearanceListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
+    val pluginsListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
+    var previousListCategory by remember { mutableStateOf(selectedCategory) }
+    LaunchedEffect(selectedCategory) {
+        if (selectedCategory != previousListCategory) {
+            previousListCategory = selectedCategory
+            when (selectedCategory) {
+                LauncherCategory.GENERAL -> generalListState.scrollToItem(0)
+                LauncherCategory.APPEARANCE -> appearanceListState.scrollToItem(0)
+                LauncherCategory.PLUGINS -> pluginsListState.scrollToItem(0)
+                else -> Unit
+            }
+        }
+    }
 
     val helperConnected = snapshot.helperConnected
     var pServerAvailable by remember { mutableStateOf(false) }
@@ -642,16 +683,27 @@ private fun BetterDualScreenSettingsScreen(bridge: SettingsBridge) {
         }
     }
 
+    var resumeRefreshJob by remember { mutableStateOf<Job?>(null) }
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                bridge.refreshAll()
-                bridge.refreshPlugins()
-                scope.launch { refreshStatus() }
+                resumeRefreshJob?.cancel()
+                resumeRefreshJob = scope.launch(Dispatchers.IO) {
+                    bridge.refreshAll()
+                    bridge.refreshPlugins()
+                    val (pAvail, sEnabled) = bridge.queryDiagnosticStatus()
+                    withContext(Dispatchers.Main) {
+                        pServerAvailable = pAvail
+                        stockDisabled = !sEnabled
+                    }
+                }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+        onDispose {
+            resumeRefreshJob?.cancel()
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
     }
 
     val categoryList = remember {
@@ -762,14 +814,16 @@ private fun BetterDualScreenSettingsScreen(bridge: SettingsBridge) {
                 navigationKey = subPageStack,
                 categoryKey = selectedCategory,
                 savedFocusKeys = savedDeckFocusKeys,
-                onRecordFocusedKey = { depth, key ->
-                    if (key is String && savedDeckFocusKeys[depth] != key) {
-                        savedDeckFocusKeys = savedDeckFocusKeys + (depth to key)
+                onRecordFocusedKey = remember(savedDeckFocusKeys) {
+                    { depth, key ->
+                        if (key is String && savedDeckFocusKeys[depth] != key) {
+                            savedDeckFocusKeys[depth] = key
+                        }
                     }
                 },
-                onRemoveFocusedKey = { depth ->
-                    if (depth in savedDeckFocusKeys) {
-                        savedDeckFocusKeys = savedDeckFocusKeys - depth
+                onRemoveFocusedKey = remember(savedDeckFocusKeys) {
+                    { depth ->
+                        savedDeckFocusKeys.remove(depth)
                     }
                 },
                 sidebarContent = {
@@ -802,10 +856,11 @@ private fun BetterDualScreenSettingsScreen(bridge: SettingsBridge) {
                             val subPage = stack.lastOrNull()
                             when (subPage) {
                                 null -> {
-                                GamepadDeck(title = stringResource(selectedCategory.titleRes)) {
                                     when (selectedCategory) {
                                         LauncherCategory.GENERAL -> {
                                             GeneralSettingsTabContent(
+                                                title = stringResource(selectedCategory.titleRes),
+                                                listState = generalListState,
                                                 profile = profile,
                                                 updateAvailable = updateAvailable,
                                                 latestReleaseInfo = latestReleaseInfo,
@@ -885,34 +940,38 @@ private fun BetterDualScreenSettingsScreen(bridge: SettingsBridge) {
                                         }
 
                                         LauncherCategory.QUICK_TOGGLES -> {
-                                            QuickTogglesSettingsTabContent(
-                                                profile = profile,
-                                                isClusterTuneInstalled = isClusterTuneInstalled,
-                                                unifiedQuickTileOrder = unifiedQuickTileOrder,
-                                                disabledQuickTiles = disabledQuickTiles,
-                                                registeredPlugins = registeredPlugins,
-                                                enabledPluginTileKeys = enabledPluginTileKeys,
-                                                onMoveActiveTile = { fromIndex, toIndex, activeKeys ->
-                                                    bridge.moveActiveUnifiedQuickTile(
-                                                        fromActiveIndex = fromIndex,
-                                                        toActiveIndex = toIndex,
-                                                        activeOrderedKeys = activeKeys
-                                                    )
-                                                },
-                                                onOpenEnableDisableSubPage = {
-                                                    subPageStack = listOf(LauncherSubPage.ENABLE_DISABLE_TOGGLES)
-                                                },
-                                                onResetDefaults = {
-                                                    bridge.resetQuickTilesToDefault()
-                                                },
-                                                onGridActiveChanged = { active ->
-                                                    isVisualReorderGridActive = active
-                                                }
-                                            )
+                                            GamepadDeck(title = stringResource(selectedCategory.titleRes)) {
+                                                QuickTogglesSettingsTabContent(
+                                                    profile = profile,
+                                                    isClusterTuneInstalled = isClusterTuneInstalled,
+                                                    unifiedQuickTileOrder = unifiedQuickTileOrder,
+                                                    disabledQuickTiles = disabledQuickTiles,
+                                                    registeredPlugins = registeredPlugins,
+                                                    enabledPluginTileKeys = enabledPluginTileKeys,
+                                                    onMoveActiveTile = { fromIndex, toIndex, activeKeys ->
+                                                        bridge.moveActiveUnifiedQuickTile(
+                                                            fromActiveIndex = fromIndex,
+                                                            toActiveIndex = toIndex,
+                                                            activeOrderedKeys = activeKeys
+                                                        )
+                                                    },
+                                                    onOpenEnableDisableSubPage = {
+                                                        subPageStack = listOf(LauncherSubPage.ENABLE_DISABLE_TOGGLES)
+                                                    },
+                                                    onResetDefaults = {
+                                                        bridge.resetQuickTilesToDefault()
+                                                    },
+                                                    onGridActiveChanged = { active ->
+                                                        isVisualReorderGridActive = active
+                                                    }
+                                                )
+                                            }
                                         }
 
                                         LauncherCategory.APPEARANCE -> {
                                             AppearanceSettingsTabContent(
+                                                title = stringResource(selectedCategory.titleRes),
+                                                listState = appearanceListState,
                                                 profile = profile,
                                                 selectedTheme = selectedTheme,
                                                 uiLookMode = uiLookMode,
@@ -950,70 +1009,79 @@ private fun BetterDualScreenSettingsScreen(bridge: SettingsBridge) {
 
                                         LauncherCategory.PLUGINS -> {
                                             PluginsSettingsTabContent(
+                                                title = stringResource(selectedCategory.titleRes),
+                                                listState = pluginsListState,
                                                 profile = profile,
                                                 plugins = registeredPlugins,
                                                 onTogglePluginEnabled = { pkg, enabled ->
                                                     bridge.setPluginEnabled(pkg, enabled)
                                                 },
                                                 onRescanPlugins = {
-                                                    val count = bridge.refreshPlugins()
-                                                    DialogToastManager.show(
-                                                        context.resources.getQuantityString(
-                                                            R.plurals.settings_plugins_rescan_toast,
-                                                            count,
-                                                            count
+                                                    scope.launch {
+                                                        val count = withContext(Dispatchers.IO) {
+                                                            bridge.refreshPlugins()
+                                                        }
+                                                        DialogToastManager.show(
+                                                            context.resources.getQuantityString(
+                                                                R.plurals.settings_plugins_rescan_toast,
+                                                                count,
+                                                                count
+                                                            )
                                                         )
-                                                    )
+                                                    }
                                                 }
                                             )
                                         }
 
                                         LauncherCategory.UPDATES -> {
-                                            UpdatesSettingsTabContent(
-                                                autoUpdateCheckEnabled = autoUpdateCheckEnabled,
-                                                updateAvailable = updateAvailable,
-                                                latestReleaseInfo = latestReleaseInfo,
-                                                isCheckingUpdates = isCheckingUpdates,
-                                                updateCheckError = updateCheckError,
-                                                hasTriggeredManualCheck = hasTriggeredManualCheck,
-                                                promotedToManager = promotedToManager,
-                                                onTriggerManualCheck = {
-                                                    hasTriggeredManualCheck = true
-                                                    UpdateManager.checkForUpdates(
-                                                        force = true,
-                                                        currentVersion = BuildConfig.VERSION_NAME
-                                                    )
-                                                }
-                                            )
-                                        }
-
-                                        LauncherCategory.DIAGNOSTICS -> {
-                                            if (BuildConfig.DEBUG) {
-                                                DiagnosticsSettingsTabContent(
-                                                    profile = profile,
-                                                    helperConnected = helperConnected,
-                                                    pServerAvailable = pServerAvailable,
-                                                    stockDisabled = stockDisabled,
-                                                    isMegingiardAvailable = isMegingiardAvailable,
-                                                    syncedMegingiardOption = syncedMegingiardOption,
-                                                    isRefreshing = isRefreshingStatus,
-                                                    onReconnectAndRefresh = {
-                                                        if (isRefreshingStatus) return@DiagnosticsSettingsTabContent
-                                                        isRefreshingStatus = true
-                                                        scope.launch(Dispatchers.IO) {
-                                                            bridge.reconnectAndRefresh()
-                                                            refreshStatus()
-                                                            withContext(Dispatchers.Main) {
-                                                                isRefreshingStatus = false
-                                                            }
-                                                        }
+                                            GamepadDeck(title = stringResource(selectedCategory.titleRes)) {
+                                                UpdatesSettingsTabContent(
+                                                    autoUpdateCheckEnabled = autoUpdateCheckEnabled,
+                                                    updateAvailable = updateAvailable,
+                                                    latestReleaseInfo = latestReleaseInfo,
+                                                    isCheckingUpdates = isCheckingUpdates,
+                                                    updateCheckError = updateCheckError,
+                                                    hasTriggeredManualCheck = hasTriggeredManualCheck,
+                                                    promotedToManager = promotedToManager,
+                                                    onTriggerManualCheck = {
+                                                        hasTriggeredManualCheck = true
+                                                        UpdateManager.checkForUpdates(
+                                                            force = true,
+                                                            currentVersion = BuildConfig.VERSION_NAME
+                                                        )
                                                     }
                                                 )
                                             }
                                         }
+
+                                        LauncherCategory.DIAGNOSTICS -> {
+                                            GamepadDeck(title = stringResource(selectedCategory.titleRes)) {
+                                                if (BuildConfig.DEBUG) {
+                                                    DiagnosticsSettingsTabContent(
+                                                        profile = profile,
+                                                        helperConnected = helperConnected,
+                                                        pServerAvailable = pServerAvailable,
+                                                        stockDisabled = stockDisabled,
+                                                        isMegingiardAvailable = isMegingiardAvailable,
+                                                        syncedMegingiardOption = syncedMegingiardOption,
+                                                        isRefreshing = isRefreshingStatus,
+                                                        onReconnectAndRefresh = {
+                                                            if (isRefreshingStatus) return@DiagnosticsSettingsTabContent
+                                                            isRefreshingStatus = true
+                                                            scope.launch(Dispatchers.IO) {
+                                                                bridge.reconnectAndRefresh()
+                                                                refreshStatus()
+                                                                withContext(Dispatchers.Main) {
+                                                                    isRefreshingStatus = false
+                                                                }
+                                                            }
+                                                        }
+                                                    )
+                                                }
+                                            }
+                                        }
                                     }
                                 }
-                            }
 
                             LauncherSubPage.CUSTOM_ACCENT -> {
                                 GamepadDeck(
@@ -1035,32 +1103,29 @@ private fun BetterDualScreenSettingsScreen(bridge: SettingsBridge) {
                             }
 
                             LauncherSubPage.ENABLE_DISABLE_TOGGLES -> {
-                                GamepadDeck(
+                                EnableDisableTogglesSubPageContent(
                                     breadcrumbs = listOf(
                                         stringResource(LauncherCategory.QUICK_TOGGLES.titleRes),
                                         stringResource(LauncherSubPage.ENABLE_DISABLE_TOGGLES.breadcrumbTitleRes)
-                                    )
-                                ) {
-                                    EnableDisableTogglesSubPageContent(
-                                        profile = profile,
-                                        isClusterTuneInstalled = isClusterTuneInstalled,
-                                        quickTileOrder = quickTileOrder,
-                                        disabledQuickTiles = disabledQuickTiles,
-                                        registeredPlugins = registeredPlugins,
-                                        enabledPluginTileKeys = enabledPluginTileKeys,
-                                        promotedToManager = promotedToManager,
-                                        onSetTileEnabled = { tile, enabled ->
-                                            bridge.setQuickTileEnabled(tile, enabled)
-                                        },
-                                        onSetPluginTileEnabled = { tileKey, enabled ->
-                                            bridge.setPluginTileEnabled(
-                                                tileKey = tileKey,
-                                                enabled = enabled,
-                                                isDarkTheme = isOverlayDark
-                                            )
-                                        }
-                                    )
-                                }
+                                    ),
+                                    profile = profile,
+                                    isClusterTuneInstalled = isClusterTuneInstalled,
+                                    quickTileOrder = quickTileOrder,
+                                    disabledQuickTiles = disabledQuickTiles,
+                                    registeredPlugins = registeredPlugins,
+                                    enabledPluginTileKeys = enabledPluginTileKeys,
+                                    promotedToManager = promotedToManager,
+                                    onSetTileEnabled = { tile, enabled ->
+                                        bridge.setQuickTileEnabled(tile, enabled)
+                                    },
+                                    onSetPluginTileEnabled = { tileKey, enabled ->
+                                        bridge.setPluginTileEnabled(
+                                            tileKey = tileKey,
+                                            enabled = enabled,
+                                            isDarkTheme = isOverlayDark
+                                        )
+                                    }
+                                )
                             }
 
                             LauncherSubPage.LICENSES_OVERVIEW -> {
@@ -1128,6 +1193,8 @@ private fun BetterDualScreenSettingsScreen(bridge: SettingsBridge) {
 
 @Composable
 private fun GeneralSettingsTabContent(
+    title: String,
+    listState: LazyListState,
     profile: DeviceProfile,
     updateAvailable: Boolean,
     latestReleaseInfo: AppReleaseInfo?,
@@ -1166,218 +1233,254 @@ private fun GeneralSettingsTabContent(
         if (promotedToManager) R.string.app_name_manager else R.string.app_name
     )
 
-    if (updateAvailable && latestReleaseInfo != null) {
-        GamepadActionCard(
-            title = stringResource(R.string.settings_update_available_banner, latestReleaseInfo.tagName),
-            description = stringResource(R.string.settings_update_available_banner_desc),
-            icon = BdsaIcons.SystemUpdate,
-            onClick = {
-                launchUrlOnPrimaryDisplay(context, latestReleaseInfo.htmlUrl)
-            },
-            modifier = Modifier.firstDeckItem()
-        )
-    }
-
-    GamepadToggleCard(
-        title = stringResource(R.string.settings_replace_stock_title),
-        description = if (stockDisabled) {
-            stringResource(profile.replaceStockDescActiveRes, appDisplayName)
-        } else {
-            stringResource(profile.replaceStockDescInactiveRes)
-        },
-        checked = stockDisabled,
-        icon = BdsaIcons.Layers,
-        onCheckedChange = onToggleReplaceStock,
-        modifier = Modifier.firstDeckItem(isFirst = !updateAvailable || latestReleaseInfo == null)
-    )
-
-    if (AppLanguage.hasSelectableTranslations) {
-        val configuration = LocalConfiguration.current
-        val languages = AppLanguage.entries
-        var selectedLanguage by remember(context, configuration) {
-            mutableStateOf(LocaleHelper.currentLanguage(context))
+    GamepadLazyDeck(title = title, listState = listState) {
+        if (updateAvailable && latestReleaseInfo != null) {
+            item(key = "update_available_banner") {
+                GamepadActionCard(
+                    title = stringResource(R.string.settings_update_available_banner, latestReleaseInfo.tagName),
+                    description = stringResource(R.string.settings_update_available_banner_desc),
+                    icon = BdsaIcons.SystemUpdate,
+                    onClick = {
+                        launchUrlOnPrimaryDisplay(context, latestReleaseInfo.htmlUrl)
+                    },
+                    modifier = Modifier.firstDeckItem()
+                )
+            }
         }
-        GamepadChoiceCard(
-            title = stringResource(R.string.settings_language),
-            description = stringResource(R.string.settings_language_desc),
-            selectedText = selectedLanguage.displayLabel(context),
-            icon = BdsaIcons.Language,
-            itemKey = "settings_language",
-            onPrevious = {
-                val prev = languages.cycle(selectedLanguage, BumperDirection.PREV)
-                selectedLanguage = prev
-                LocaleHelper.applyLanguage(context, prev)
-            },
-            onNext = {
-                val next = languages.cycle(selectedLanguage, BumperDirection.NEXT)
-                selectedLanguage = next
-                LocaleHelper.applyLanguage(context, next)
-            }
-        )
-    }
 
-    GamepadToggleCard(
-        title = stringResource(R.string.settings_accurate_game_fps_title),
-        description = stringResource(R.string.settings_accurate_game_fps_desc),
-        checked = accurateGameFps,
-        icon = BdsaIcons.Speed,
-        onCheckedChange = onToggleAccurateGameFps
-    )
-
-    GamepadChoiceCard(
-        title = stringResource(R.string.settings_cpu_max_speed_mode_title),
-        description = stringResource(R.string.settings_cpu_max_speed_mode_desc),
-        selectedText = stringResource(
-            if (cpuFreqScalingMode) {
-                R.string.settings_cpu_max_speed_perf_limit
-            } else {
-                R.string.settings_cpu_max_speed_hardware_max
-            }
-        ),
-        icon = BdsaIcons.DeveloperBoard,
-        onPrevious = { onSetCpuFreqScalingMode(!cpuFreqScalingMode) },
-        onNext = { onSetCpuFreqScalingMode(!cpuFreqScalingMode) }
-    )
-
-    GamepadChoiceCard(
-        title = stringResource(R.string.settings_temp_unit_title),
-        description = stringResource(R.string.settings_temp_unit_desc),
-        selectedText = stringResource(
-            if (tempFahrenheit) {
-                R.string.settings_temp_unit_fahrenheit
-            } else {
-                R.string.settings_temp_unit_celsius
-            }
-        ),
-        icon = BdsaIcons.Thermostat,
-        onPrevious = { onSetTempFahrenheit(!tempFahrenheit) },
-        onNext = { onSetTempFahrenheit(!tempFahrenheit) }
-    )
-
-    val screenshotTargetModes = listOf(
-        SystemSettingsRepository.SCREENSHOT_TARGET_ASK to stringResource(R.string.settings_screenshot_ask_every_time),
-        SystemSettingsRepository.SCREENSHOT_TARGET_TOP to stringResource(R.string.settings_screenshot_top),
-        SystemSettingsRepository.SCREENSHOT_TARGET_BOTTOM to stringResource(R.string.settings_screenshot_bottom),
-        SystemSettingsRepository.SCREENSHOT_TARGET_BOTH to stringResource(R.string.settings_screenshot_both)
-    )
-    val currentScreenshotIndex = screenshotTargetModes
-        .indexOfFirst { it.first == screenshotTargetMode }
-        .coerceAtLeast(0)
-    GamepadChoiceCard(
-        title = stringResource(R.string.settings_screenshot_display_title),
-        description = stringResource(R.string.settings_screenshot_display_desc),
-        selectedText = screenshotTargetModes[currentScreenshotIndex].second,
-        icon = BdsaIcons.Screenshot,
-        onPrevious = {
-            val prevIdx = (currentScreenshotIndex - 1 + screenshotTargetModes.size) % screenshotTargetModes.size
-            onSetScreenshotTargetMode(screenshotTargetModes[prevIdx].first)
-        },
-        onNext = {
-            val nextIdx = (currentScreenshotIndex + 1) % screenshotTargetModes.size
-            onSetScreenshotTargetMode(screenshotTargetModes[nextIdx].first)
+        item(key = "replace_stock") {
+            GamepadToggleCard(
+                title = stringResource(R.string.settings_replace_stock_title),
+                description = if (stockDisabled) {
+                    stringResource(profile.replaceStockDescActiveRes, appDisplayName)
+                } else {
+                    stringResource(profile.replaceStockDescInactiveRes)
+                },
+                checked = stockDisabled,
+                icon = BdsaIcons.Layers,
+                onCheckedChange = onToggleReplaceStock,
+                modifier = Modifier.firstDeckItem(isFirst = !updateAvailable || latestReleaseInfo == null)
+            )
         }
-    )
 
-    GamepadToggleCard(
-        title = stringResource(R.string.settings_screenshot_combine_both_title),
-        description = stringResource(R.string.settings_screenshot_combine_both_desc),
-        checked = screenshotCombineBoth,
-        icon = BdsaIcons.Layers,
-        onCheckedChange = onToggleScreenshotCombineBoth
-    )
-
-    GamepadToggleCard(
-        title = stringResource(R.string.settings_show_edit_button_title),
-        description = stringResource(R.string.settings_show_edit_button_desc),
-        checked = showEditButton,
-        icon = Icons.Rounded.Edit,
-        onCheckedChange = onToggleShowEditButton
-    )
-
-    GamepadToggleCard(
-        title = stringResource(R.string.settings_show_tasks_button_title),
-        description = stringResource(R.string.settings_show_tasks_button_desc),
-        checked = showTasksButton,
-        icon = BdsaIcons.ViewCarousel,
-        onCheckedChange = onToggleShowTasksButton
-    )
-
-    GamepadToggleCard(
-        title = stringResource(R.string.settings_remember_last_tab_title),
-        description = stringResource(
-            if (promotedToManager) {
-                R.string.settings_remember_last_tab_desc_manager
-            } else {
-                R.string.settings_remember_last_tab_desc_assistant
+        if (AppLanguage.hasSelectableTranslations) {
+            item(key = "settings_language") {
+                val configuration = LocalConfiguration.current
+                val languages = AppLanguage.entries
+                var selectedLanguage by remember(context, configuration) {
+                    mutableStateOf(LocaleHelper.currentLanguage(context))
+                }
+                GamepadChoiceCard(
+                    title = stringResource(R.string.settings_language),
+                    description = stringResource(R.string.settings_language_desc),
+                    selectedText = selectedLanguage.displayLabel(context),
+                    icon = BdsaIcons.Language,
+                    itemKey = "settings_language",
+                    onPrevious = {
+                        val prev = languages.cycle(selectedLanguage, BumperDirection.PREV)
+                        selectedLanguage = prev
+                        LocaleHelper.applyLanguage(context, prev)
+                    },
+                    onNext = {
+                        val next = languages.cycle(selectedLanguage, BumperDirection.NEXT)
+                        selectedLanguage = next
+                        LocaleHelper.applyLanguage(context, next)
+                    }
+                )
             }
-        ),
-        checked = rememberLastTab,
-        icon = BdsaIcons.Tab,
-        onCheckedChange = onToggleRememberLastTab
-    )
+        }
 
-    GamepadToggleCard(
-        title = stringResource(R.string.settings_remember_last_qs_page_title),
-        description = stringResource(
-            if (promotedToManager) {
-                R.string.settings_remember_last_qs_page_desc_manager
-            } else {
-                R.string.settings_remember_last_qs_page_desc_assistant
+        item(key = "accurate_game_fps") {
+            GamepadToggleCard(
+                title = stringResource(R.string.settings_accurate_game_fps_title),
+                description = stringResource(R.string.settings_accurate_game_fps_desc),
+                checked = accurateGameFps,
+                icon = BdsaIcons.Speed,
+                onCheckedChange = onToggleAccurateGameFps
+            )
+        }
+
+        item(key = "cpu_freq_scaling") {
+            GamepadChoiceCard(
+                title = stringResource(R.string.settings_cpu_max_speed_mode_title),
+                description = stringResource(R.string.settings_cpu_max_speed_mode_desc),
+                selectedText = stringResource(
+                    if (cpuFreqScalingMode) {
+                        R.string.settings_cpu_max_speed_perf_limit
+                    } else {
+                        R.string.settings_cpu_max_speed_hardware_max
+                    }
+                ),
+                icon = BdsaIcons.DeveloperBoard,
+                onPrevious = { onSetCpuFreqScalingMode(!cpuFreqScalingMode) },
+                onNext = { onSetCpuFreqScalingMode(!cpuFreqScalingMode) }
+            )
+        }
+
+        item(key = "temp_unit") {
+            GamepadChoiceCard(
+                title = stringResource(R.string.settings_temp_unit_title),
+                description = stringResource(R.string.settings_temp_unit_desc),
+                selectedText = stringResource(
+                    if (tempFahrenheit) {
+                        R.string.settings_temp_unit_fahrenheit
+                    } else {
+                        R.string.settings_temp_unit_celsius
+                    }
+                ),
+                icon = BdsaIcons.Thermostat,
+                onPrevious = { onSetTempFahrenheit(!tempFahrenheit) },
+                onNext = { onSetTempFahrenheit(!tempFahrenheit) }
+            )
+        }
+
+        item(key = "screenshot_display") {
+            val screenshotTargetModes = listOf(
+                SystemSettingsRepository.SCREENSHOT_TARGET_ASK to stringResource(R.string.settings_screenshot_ask_every_time),
+                SystemSettingsRepository.SCREENSHOT_TARGET_TOP to stringResource(R.string.settings_screenshot_top),
+                SystemSettingsRepository.SCREENSHOT_TARGET_BOTTOM to stringResource(R.string.settings_screenshot_bottom),
+                SystemSettingsRepository.SCREENSHOT_TARGET_BOTH to stringResource(R.string.settings_screenshot_both)
+            )
+            val currentScreenshotIndex = screenshotTargetModes
+                .indexOfFirst { it.first == screenshotTargetMode }
+                .coerceAtLeast(0)
+            GamepadChoiceCard(
+                title = stringResource(R.string.settings_screenshot_display_title),
+                description = stringResource(R.string.settings_screenshot_display_desc),
+                selectedText = screenshotTargetModes[currentScreenshotIndex].second,
+                icon = BdsaIcons.Screenshot,
+                onPrevious = {
+                    val prevIdx = (currentScreenshotIndex - 1 + screenshotTargetModes.size) % screenshotTargetModes.size
+                    onSetScreenshotTargetMode(screenshotTargetModes[prevIdx].first)
+                },
+                onNext = {
+                    val nextIdx = (currentScreenshotIndex + 1) % screenshotTargetModes.size
+                    onSetScreenshotTargetMode(screenshotTargetModes[nextIdx].first)
+                }
+            )
+        }
+
+        item(key = "screenshot_combine_both") {
+            GamepadToggleCard(
+                title = stringResource(R.string.settings_screenshot_combine_both_title),
+                description = stringResource(R.string.settings_screenshot_combine_both_desc),
+                checked = screenshotCombineBoth,
+                icon = BdsaIcons.Layers,
+                onCheckedChange = onToggleScreenshotCombineBoth
+            )
+        }
+
+        item(key = "show_edit_button") {
+            GamepadToggleCard(
+                title = stringResource(R.string.settings_show_edit_button_title),
+                description = stringResource(R.string.settings_show_edit_button_desc),
+                checked = showEditButton,
+                icon = Icons.Rounded.Edit,
+                onCheckedChange = onToggleShowEditButton
+            )
+        }
+
+        item(key = "show_tasks_button") {
+            GamepadToggleCard(
+                title = stringResource(R.string.settings_show_tasks_button_title),
+                description = stringResource(R.string.settings_show_tasks_button_desc),
+                checked = showTasksButton,
+                icon = BdsaIcons.ViewCarousel,
+                onCheckedChange = onToggleShowTasksButton
+            )
+        }
+
+        item(key = "remember_last_tab") {
+            GamepadToggleCard(
+                title = stringResource(R.string.settings_remember_last_tab_title),
+                description = stringResource(
+                    if (promotedToManager) {
+                        R.string.settings_remember_last_tab_desc_manager
+                    } else {
+                        R.string.settings_remember_last_tab_desc_assistant
+                    }
+                ),
+                checked = rememberLastTab,
+                icon = BdsaIcons.Tab,
+                onCheckedChange = onToggleRememberLastTab
+            )
+        }
+
+        item(key = "remember_last_qs_page") {
+            GamepadToggleCard(
+                title = stringResource(R.string.settings_remember_last_qs_page_title),
+                description = stringResource(
+                    if (promotedToManager) {
+                        R.string.settings_remember_last_qs_page_desc_manager
+                    } else {
+                        R.string.settings_remember_last_qs_page_desc_assistant
+                    }
+                ),
+                checked = rememberLastQuickTogglePage,
+                icon = BdsaIcons.GridView,
+                onCheckedChange = onToggleRememberLastQuickTogglePage
+            )
+        }
+
+        item(key = "show_swap_screens") {
+            GamepadToggleCard(
+                title = stringResource(R.string.settings_show_swap_screens_title),
+                description = stringResource(R.string.settings_show_swap_screens_desc),
+                checked = showSwapScreensButton,
+                icon = BdsaIcons.Sync,
+                onCheckedChange = onToggleShowSwapScreensButton
+            )
+        }
+
+        if (profile.supportsAmbientLight) {
+            item(key = "show_led_slider") {
+                GamepadToggleCard(
+                    title = stringResource(R.string.settings_show_led_slider_title),
+                    description = stringResource(R.string.settings_show_led_slider_desc),
+                    checked = showLedBrightnessSlider,
+                    icon = BdsaIcons.Tune,
+                    onCheckedChange = onToggleShowLedBrightnessSlider
+                )
             }
-        ),
-        checked = rememberLastQuickTogglePage,
-        icon = BdsaIcons.GridView,
-        onCheckedChange = onToggleRememberLastQuickTogglePage
-    )
+        }
 
-    GamepadToggleCard(
-        title = stringResource(R.string.settings_show_swap_screens_title),
-        description = stringResource(R.string.settings_show_swap_screens_desc),
-        checked = showSwapScreensButton,
-        icon = BdsaIcons.Sync,
-        onCheckedChange = onToggleShowSwapScreensButton
-    )
+        item(key = "confirm_close_bottom") {
+            GamepadToggleCard(
+                title = stringResource(R.string.settings_confirm_close_bottom_title),
+                description = stringResource(R.string.settings_confirm_close_bottom_desc),
+                checked = showCloseBottomScreenTip,
+                icon = BdsaIcons.NotificationsActive,
+                onCheckedChange = onToggleCloseBottomScreenTip
+            )
+        }
 
-    if (profile.supportsAmbientLight) {
-        GamepadToggleCard(
-            title = stringResource(R.string.settings_show_led_slider_title),
-            description = stringResource(R.string.settings_show_led_slider_desc),
-            checked = showLedBrightnessSlider,
-            icon = BdsaIcons.Tune,
-            onCheckedChange = onToggleShowLedBrightnessSlider
-        )
+        item(key = "promote_manager") {
+            GamepadToggleCard(
+                title = stringResource(R.string.settings_promote_manager_title),
+                description = stringResource(
+                    if (promotedToManager) {
+                        R.string.settings_promote_manager_desc_promoted
+                    } else {
+                        R.string.settings_promote_manager_desc_unpromoted
+                    }
+                ),
+                checked = promotedToManager,
+                icon = BdsaIcons.WorkspacePremium,
+                onCheckedChange = onTogglePromotedToManager
+            )
+        }
+
+        item(key = "licenses_and_notices") {
+            GamepadActionCard(
+                title = stringResource(R.string.settings_licenses_title),
+                description = stringResource(R.string.settings_licenses_desc),
+                icon = BdsaIcons.Gavel,
+                actionText = stringResource(R.string.settings_action_view),
+                itemKey = "licenses_and_notices",
+                onClick = onOpenLicenses
+            )
+        }
     }
-
-    GamepadToggleCard(
-        title = stringResource(R.string.settings_confirm_close_bottom_title),
-        description = stringResource(R.string.settings_confirm_close_bottom_desc),
-        checked = showCloseBottomScreenTip,
-        icon = BdsaIcons.NotificationsActive,
-        onCheckedChange = onToggleCloseBottomScreenTip
-    )
-
-    GamepadToggleCard(
-        title = stringResource(R.string.settings_promote_manager_title),
-        description = stringResource(
-            if (promotedToManager) {
-                R.string.settings_promote_manager_desc_promoted
-            } else {
-                R.string.settings_promote_manager_desc_unpromoted
-            }
-        ),
-        checked = promotedToManager,
-        icon = BdsaIcons.WorkspacePremium,
-        onCheckedChange = onTogglePromotedToManager
-    )
-
-    GamepadActionCard(
-        title = stringResource(R.string.settings_licenses_title),
-        description = stringResource(R.string.settings_licenses_desc),
-        icon = BdsaIcons.Gavel,
-        actionText = stringResource(R.string.settings_action_view),
-        itemKey = "licenses_and_notices",
-        onClick = onOpenLicenses
-    )
 }
 
 private data class ReorderTileItem(
@@ -2006,6 +2109,11 @@ private fun QuickTogglesVisualReorderCard(
  * scaled (`35dp` circle + `18dp` icon + `23dp` title) so all Quick Toggles cards fit above
  * the fold while preserving slot index badges and cursor/grabbed highlight states.
  */
+private val RetroidReorderTileShape: Shape = PixelCornerCutShape(5.dp)
+private val ReorderSlotContainerShape: Shape = RoundedCornerShape(8.dp)
+private val RetroidReorderBadgeShape: Shape = PixelCornerCutShape(2.dp)
+private val AynReorderBadgeShape: Shape = RoundedCornerShape(5.dp)
+
 @Composable
 private fun ReorderableTccTile(
     tile: ReorderTileItem,
@@ -2021,9 +2129,9 @@ private fun ReorderableTccTile(
     val boost = lookSpec.retroidReadabilityBoost
     val pixelFont = tccFontFamily()
     val labelStyle = tccTextStyle()
-    val tileShape: Shape = if (isRetroidLook) PixelCornerCutShape(5.dp) else CircleShape
-    val slotContainerShape: Shape = RoundedCornerShape(8.dp)
-    val badgeShape: Shape = if (isRetroidLook) PixelCornerCutShape(2.dp) else RoundedCornerShape(5.dp)
+    val tileShape: Shape = if (isRetroidLook) RetroidReorderTileShape else CircleShape
+    val slotContainerShape: Shape = ReorderSlotContainerShape
+    val badgeShape: Shape = if (isRetroidLook) RetroidReorderBadgeShape else AynReorderBadgeShape
     val interactionSource = remember { MutableInteractionSource() }
 
     val scale by animateFloatAsState(
@@ -2180,6 +2288,7 @@ private fun ReorderableTccTile(
 
 @Composable
 private fun EnableDisableTogglesSubPageContent(
+    breadcrumbs: List<String>,
     profile: DeviceProfile,
     isClusterTuneInstalled: Boolean,
     quickTileOrder: List<QuickSettingTileId>,
@@ -2192,6 +2301,7 @@ private fun EnableDisableTogglesSubPageContent(
 ) {
     val context = LocalContext.current
     val appColors = LocalAppColors.current
+    val listState = rememberLazyListState()
     val supportedTiles = remember(profile, isClusterTuneInstalled) {
         QuickSettingTileId.supportedEntries(profile, isClusterTuneInstalled)
     }
@@ -2212,122 +2322,151 @@ private fun EnableDisableTogglesSubPageContent(
     val totalCount = supportedTiles.size + availablePluginTiles.size
     val enabledCount = supportedTiles.count { it !in disabledQuickTiles } + enabledPluginCount
 
-    GamepadInfoBox(
-        text = pluralStringResource(
-            R.plurals.settings_qs_visibility_header,
-            enabledCount,
-            enabledCount,
-            totalCount
-        ),
-        description = stringResource(
-            R.string.settings_qs_visibility_desc,
-            QuickSettingCategory.STOCK_AYN.titleFor(context, profile)
-        )
-    )
-
-    var isFirstItem = true
-    QuickSettingCategory.entries.forEach { category ->
-        val categoryTiles = remember(quickTileOrder, category, supportedSet) {
+    val categoryTilesByCategory = remember(quickTileOrder, supportedSet) {
+        QuickSettingCategory.entries.associateWith { category ->
             quickTileOrder.filter { it in supportedSet && it.category == category }
         }
-        val activeInCategory = categoryTiles.count { it !in disabledQuickTiles }
-
-        GamepadSectionHeader(
-            text = stringResource(
-                R.string.settings_qs_category_count_header,
-                category.titleFor(context, profile),
-                activeInCategory,
-                categoryTiles.size
-            )
-        )
-
-        categoryTiles.forEach { tile ->
-            val isEnabled = tile !in disabledQuickTiles
-            val canToggle = !isEnabled || enabledCount > 1
-            val itemModifier = if (isFirstItem && canToggle) {
-                isFirstItem = false
-                Modifier.firstDeckItem()
-            } else {
-                Modifier
+    }
+    val firstToggleableTile = remember(categoryTilesByCategory, disabledQuickTiles, enabledCount) {
+        QuickSettingCategory.entries
+            .asSequence()
+            .flatMap { categoryTilesByCategory[it].orEmpty().asSequence() }
+            .firstOrNull { tile ->
+                val isEnabled = tile !in disabledQuickTiles
+                !isEnabled || enabledCount > 1
             }
-            val tileDescription = tile.descriptionFor(context, promotedToManager, profile)
-            GamepadToggleCard(
-                title = tile.title(context),
-                description = if (!canToggle) {
-                    stringResource(R.string.settings_qs_min_one_required, tileDescription)
-                } else {
-                    tileDescription
-                },
-                checked = isEnabled,
-                enabled = canToggle,
-                itemKey = "toggle_visibility_${tile.key}",
-                onCheckedChange = { nextEnabled ->
-                    onSetTileEnabled(tile, nextEnabled)
-                },
-                modifier = itemModifier
-            )
-        }
     }
 
-    // Separate third-party plugins section at the very bottom, clearly marked as use at your own risk.
-    GamepadSectionHeader(
-        text = stringResource(
-            R.string.settings_qs_third_party_header,
-            enabledPluginCount,
-            availablePluginTiles.size
-        )
-    )
-
-    GamepadInfoBox(
-        text = stringResource(R.string.settings_qs_third_party_warning_title),
-        description = stringResource(R.string.settings_qs_third_party_warning_desc),
-        icon = BdsaIcons.WarningAmber,
-        iconTint = appColors.error
-    )
-
-    if (availablePluginTiles.isEmpty()) {
-        GamepadInfoBox(
-            text = stringResource(R.string.settings_qs_third_party_empty_title),
-            description = stringResource(R.string.settings_qs_third_party_empty_desc),
-            icon = BdsaIcons.Extension
-        )
-    } else {
-        availablePluginTiles.forEach { (plugin, tile) ->
-            val isTileEnabled = plugin.isPluginEnabled && (tile.tileKey in enabledPluginTileKeys)
-            val canToggle = plugin.isPluginEnabled && (!isTileEnabled || enabledCount > 1)
-            val description = when {
-                !plugin.isPluginEnabled -> stringResource(
-                    R.string.settings_qs_third_party_plugin_disabled_desc,
-                    plugin.appName
+    GamepadLazyDeck(breadcrumbs = breadcrumbs, listState = listState) {
+        item(key = "qs_visibility_header") {
+            GamepadInfoBox(
+                text = pluralStringResource(
+                    R.plurals.settings_qs_visibility_header,
+                    enabledCount,
+                    enabledCount,
+                    totalCount
+                ),
+                description = stringResource(
+                    R.string.settings_qs_visibility_desc,
+                    QuickSettingCategory.STOCK_AYN.titleFor(context, profile)
                 )
-                tile.description.isNotBlank() -> stringResource(
-                    R.string.settings_qs_third_party_tile_desc_format,
-                    plugin.appName,
-                    tile.description
-                )
-                else -> plugin.appName
-            }
-            GamepadToggleCard(
-                title = tile.listTitle,
-                description = if (plugin.isPluginEnabled && !canToggle) {
-                    stringResource(R.string.settings_qs_min_one_required, description)
-                } else {
-                    description
-                },
-                icon = BdsaIcons.Extension,
-                checked = isTileEnabled,
-                enabled = canToggle,
-                itemKey = "toggle_visibility_${tile.tileKey}",
-                onCheckedChange = { nextEnabled ->
-                    onSetPluginTileEnabled(tile.tileKey, nextEnabled)
-                }
             )
+        }
+
+        QuickSettingCategory.entries.forEach { category ->
+            val categoryTiles = categoryTilesByCategory[category].orEmpty()
+            val activeInCategory = categoryTiles.count { it !in disabledQuickTiles }
+
+            item(key = "qs_cat_header_${category.name}") {
+                GamepadSectionHeader(
+                    text = stringResource(
+                        R.string.settings_qs_category_count_header,
+                        category.titleFor(context, profile),
+                        activeInCategory,
+                        categoryTiles.size
+                    )
+                )
+            }
+
+            categoryTiles.forEach { tile ->
+                item(key = "toggle_visibility_${tile.key}") {
+                    val isEnabled = tile !in disabledQuickTiles
+                    val canToggle = !isEnabled || enabledCount > 1
+                    val itemModifier = if (tile == firstToggleableTile) {
+                        Modifier.firstDeckItem()
+                    } else {
+                        Modifier
+                    }
+                    val tileDescription = tile.descriptionFor(context, promotedToManager, profile)
+                    GamepadToggleCard(
+                        title = tile.title(context),
+                        description = if (!canToggle) {
+                            stringResource(R.string.settings_qs_min_one_required, tileDescription)
+                        } else {
+                            tileDescription
+                        },
+                        checked = isEnabled,
+                        enabled = canToggle,
+                        itemKey = "toggle_visibility_${tile.key}",
+                        onCheckedChange = { nextEnabled ->
+                            onSetTileEnabled(tile, nextEnabled)
+                        },
+                        modifier = itemModifier
+                    )
+                }
+            }
+        }
+
+        // Separate third-party plugins section at the very bottom, clearly marked as use at your own risk.
+        item(key = "qs_third_party_header") {
+            GamepadSectionHeader(
+                text = stringResource(
+                    R.string.settings_qs_third_party_header,
+                    enabledPluginCount,
+                    availablePluginTiles.size
+                )
+            )
+        }
+
+        item(key = "qs_third_party_warning") {
+            GamepadInfoBox(
+                text = stringResource(R.string.settings_qs_third_party_warning_title),
+                description = stringResource(R.string.settings_qs_third_party_warning_desc),
+                icon = BdsaIcons.WarningAmber,
+                iconTint = appColors.error
+            )
+        }
+
+        if (availablePluginTiles.isEmpty()) {
+            item(key = "qs_third_party_empty") {
+                GamepadInfoBox(
+                    text = stringResource(R.string.settings_qs_third_party_empty_title),
+                    description = stringResource(R.string.settings_qs_third_party_empty_desc),
+                    icon = BdsaIcons.Extension
+                )
+            }
+        } else {
+            availablePluginTiles.forEach { (plugin, tile) ->
+                item(key = "toggle_visibility_${tile.tileKey}") {
+                    val isTileEnabled = plugin.isPluginEnabled && (tile.tileKey in enabledPluginTileKeys)
+                    val canToggle = plugin.isPluginEnabled && (!isTileEnabled || enabledCount > 1)
+                    val description = when {
+                        !plugin.isPluginEnabled -> stringResource(
+                            R.string.settings_qs_third_party_plugin_disabled_desc,
+                            plugin.appName
+                        )
+                        tile.description.isNotBlank() -> stringResource(
+                            R.string.settings_qs_third_party_tile_desc_format,
+                            plugin.appName,
+                            tile.description
+                        )
+                        else -> plugin.appName
+                    }
+                    GamepadToggleCard(
+                        title = tile.listTitle,
+                        description = if (plugin.isPluginEnabled && !canToggle) {
+                            stringResource(R.string.settings_qs_min_one_required, description)
+                        } else {
+                            description
+                        },
+                        icon = BdsaIcons.Extension,
+                        checked = isTileEnabled,
+                        enabled = canToggle,
+                        itemKey = "toggle_visibility_${tile.tileKey}",
+                        onCheckedChange = { nextEnabled ->
+                            onSetPluginTileEnabled(tile.tileKey, nextEnabled)
+                        }
+                    )
+                }
+            }
         }
     }
 }
 
 @Composable
 private fun PluginsSettingsTabContent(
+    title: String,
+    listState: LazyListState,
     profile: DeviceProfile,
     plugins: List<RegisteredPlugin>,
     onTogglePluginEnabled: (packageName: String, enabled: Boolean) -> Unit,
@@ -2336,106 +2475,121 @@ private fun PluginsSettingsTabContent(
     val context = LocalContext.current
     val appColors = LocalAppColors.current
 
-    GamepadInfoBox(
-        text = stringResource(R.string.settings_plugins_info_title),
-        description = stringResource(R.string.settings_plugins_info_desc),
-        icon = BdsaIcons.WarningAmber,
-        iconTint = appColors.error
-    )
-
-    GamepadActionCard(
-        title = stringResource(R.string.settings_plugins_refresh_title),
-        description = stringResource(R.string.settings_plugins_refresh_desc),
-        icon = Icons.Rounded.Refresh,
-        actionText = stringResource(R.string.settings_plugins_action_rescan),
-        itemKey = "plugins_rescan",
-        onClick = onRescanPlugins,
-        modifier = Modifier.firstDeckItem()
-    )
-
-    if (plugins.isEmpty()) {
-        GamepadInfoBox(
-            text = stringResource(R.string.settings_plugins_empty_title),
-            description = stringResource(R.string.settings_plugins_empty_desc),
-            icon = BdsaIcons.Extension
-        )
-        return
-    }
-
-    GamepadSectionHeader(
-        text = stringResource(R.string.settings_plugins_section_installed, plugins.size)
-    )
-
-    plugins.forEach { plugin ->
-        val supportedTiles = remember(plugin, profile) { plugin.supportedTilesOn(profile) }
-        val metaParts = buildList {
-            if (plugin.versionName.isNotBlank()) {
-                add(stringResource(R.string.settings_plugins_meta_version, plugin.versionName))
-            }
-            if (plugin.author.isNotBlank()) {
-                add(stringResource(R.string.settings_plugins_meta_by_author, plugin.author))
-            }
-            add(plugin.packageName)
-        }
-        val tileSummary = if (supportedTiles.isEmpty()) {
-            stringResource(R.string.settings_plugins_meta_no_supported_tiles, profile.displayName)
-        } else {
-            pluralStringResource(
-                R.plurals.settings_plugins_meta_tiles_count,
-                supportedTiles.size,
-                supportedTiles.size,
-                supportedTiles.joinToString(", ") { it.listTitle }
-            )
-        }
-        val bodyDesc = plugin.description.ifBlank {
-            stringResource(R.string.settings_plugins_no_description)
-        }
-        val fullDesc = "$bodyDesc\n${metaParts.joinToString(" • ")} • $tileSummary"
-
-        if (!plugin.isApiCompatible) {
+    GamepadLazyDeck(title = title, listState = listState) {
+        item(key = "plugins_info") {
             GamepadInfoBox(
-                text = "${plugin.appName} — ${stringResource(R.string.settings_plugins_incompatible_title, plugin.apiVersion)}",
-                description = "${stringResource(R.string.settings_plugins_incompatible_desc, plugin.apiVersion, BdsaPluginContract.API_VERSION)}\n$fullDesc",
+                text = stringResource(R.string.settings_plugins_info_title),
+                description = stringResource(R.string.settings_plugins_info_desc),
                 icon = BdsaIcons.WarningAmber,
                 iconTint = appColors.error
             )
-        } else {
-            GamepadToggleCard(
-                title = plugin.appName,
-                description = fullDesc,
-                checked = plugin.isPluginEnabled,
-                icon = BdsaIcons.Extension,
-                itemKey = "plugin_toggle_${plugin.packageName}",
-                onCheckedChange = { nextEnabled ->
-                    onTogglePluginEnabled(plugin.packageName, nextEnabled)
-                }
-            )
         }
 
-        val settingsComponent = plugin.settingsActivity
-        if (settingsComponent != null && plugin.isApiCompatible) {
+        item(key = "plugins_rescan") {
             GamepadActionCard(
-                title = stringResource(R.string.settings_plugins_configure_title, plugin.appName),
-                description = stringResource(R.string.settings_plugins_configure_desc),
-                icon = BdsaIcons.Tune,
-                actionText = stringResource(R.string.settings_plugins_action_configure),
-                itemKey = "plugin_configure_${plugin.packageName}",
-                onClick = {
-                    launchPluginSettingsOnPrimaryDisplay(context, settingsComponent)
-                }
+                title = stringResource(R.string.settings_plugins_refresh_title),
+                description = stringResource(R.string.settings_plugins_refresh_desc),
+                icon = Icons.Rounded.Refresh,
+                actionText = stringResource(R.string.settings_plugins_action_rescan),
+                itemKey = "plugins_rescan",
+                onClick = onRescanPlugins,
+                modifier = Modifier.firstDeckItem()
             )
         }
 
-        GamepadActionCard(
-            title = stringResource(R.string.settings_plugins_app_info_title, plugin.appName),
-            description = stringResource(R.string.settings_plugins_app_info_desc, plugin.packageName),
-            icon = Icons.Rounded.Info,
-            actionText = stringResource(R.string.settings_plugins_action_app_info),
-            itemKey = "plugin_app_info_${plugin.packageName}",
-            onClick = {
-                openAppDetailsOnPrimaryDisplay(context, plugin.packageName)
+        if (plugins.isEmpty()) {
+            item(key = "plugins_empty") {
+                GamepadInfoBox(
+                    text = stringResource(R.string.settings_plugins_empty_title),
+                    description = stringResource(R.string.settings_plugins_empty_desc),
+                    icon = BdsaIcons.Extension
+                )
             }
-        )
+        } else {
+            item(key = "plugins_section_installed") {
+                GamepadSectionHeader(
+                    text = stringResource(R.string.settings_plugins_section_installed, plugins.size)
+                )
+            }
+
+            plugins.forEach { plugin ->
+                item(key = "plugin_toggle_${plugin.packageName}") {
+                    val supportedTiles = remember(plugin, profile) { plugin.supportedTilesOn(profile) }
+                    val metaParts = buildList {
+                        if (plugin.versionName.isNotBlank()) {
+                            add(stringResource(R.string.settings_plugins_meta_version, plugin.versionName))
+                        }
+                        if (plugin.author.isNotBlank()) {
+                            add(stringResource(R.string.settings_plugins_meta_by_author, plugin.author))
+                        }
+                        add(plugin.packageName)
+                    }
+                    val tileSummary = if (supportedTiles.isEmpty()) {
+                        stringResource(R.string.settings_plugins_meta_no_supported_tiles, profile.displayName)
+                    } else {
+                        pluralStringResource(
+                            R.plurals.settings_plugins_meta_tiles_count,
+                            supportedTiles.size,
+                            supportedTiles.size,
+                            supportedTiles.joinToString(", ") { it.listTitle }
+                        )
+                    }
+                    val bodyDesc = plugin.description.ifBlank {
+                        stringResource(R.string.settings_plugins_no_description)
+                    }
+                    val fullDesc = "$bodyDesc\n${metaParts.joinToString(" • ")} • $tileSummary"
+
+                    if (!plugin.isApiCompatible) {
+                        GamepadInfoBox(
+                            text = "${plugin.appName} — ${stringResource(R.string.settings_plugins_incompatible_title, plugin.apiVersion)}",
+                            description = "${stringResource(R.string.settings_plugins_incompatible_desc, plugin.apiVersion, BdsaPluginContract.API_VERSION)}\n$fullDesc",
+                            icon = BdsaIcons.WarningAmber,
+                            iconTint = appColors.error
+                        )
+                    } else {
+                        GamepadToggleCard(
+                            title = plugin.appName,
+                            description = fullDesc,
+                            checked = plugin.isPluginEnabled,
+                            icon = BdsaIcons.Extension,
+                            itemKey = "plugin_toggle_${plugin.packageName}",
+                            onCheckedChange = { nextEnabled ->
+                                onTogglePluginEnabled(plugin.packageName, nextEnabled)
+                            }
+                        )
+                    }
+                }
+
+                val settingsComponent = plugin.settingsActivity
+                if (settingsComponent != null && plugin.isApiCompatible) {
+                    item(key = "plugin_configure_${plugin.packageName}") {
+                        GamepadActionCard(
+                            title = stringResource(R.string.settings_plugins_configure_title, plugin.appName),
+                            description = stringResource(R.string.settings_plugins_configure_desc),
+                            icon = BdsaIcons.Tune,
+                            actionText = stringResource(R.string.settings_plugins_action_configure),
+                            itemKey = "plugin_configure_${plugin.packageName}",
+                            onClick = {
+                                launchPluginSettingsOnPrimaryDisplay(context, settingsComponent)
+                            }
+                        )
+                    }
+                }
+
+                item(key = "plugin_app_info_${plugin.packageName}") {
+                    GamepadActionCard(
+                        title = stringResource(R.string.settings_plugins_app_info_title, plugin.appName),
+                        description = stringResource(R.string.settings_plugins_app_info_desc, plugin.packageName),
+                        icon = Icons.Rounded.Info,
+                        actionText = stringResource(R.string.settings_plugins_action_app_info),
+                        itemKey = "plugin_app_info_${plugin.packageName}",
+                        onClick = {
+                            openAppDetailsOnPrimaryDisplay(context, plugin.packageName)
+                        }
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -2477,6 +2631,8 @@ private fun openAppDetailsOnPrimaryDisplay(
 
 @Composable
 private fun AppearanceSettingsTabContent(
+    title: String,
+    listState: LazyListState,
     profile: DeviceProfile,
     selectedTheme: AppThemeOption,
     uiLookMode: Int,
@@ -2572,212 +2728,238 @@ private fun AppearanceSettingsTabContent(
         }
     }
 
-    GamepadChoiceCard(
-        title = stringResource(R.string.settings_theme_source_title),
-        description = stringResource(
-            if (isMegingiardAvailable) {
-                R.string.settings_theme_source_desc_with_sync
-            } else {
-                R.string.settings_theme_source_desc_no_sync
-            }
-        ),
-        selectedText = stringResource(activeSource.displayNameRes),
-        icon = BdsaIcons.Palette,
-        onPrevious = {
-            applyThemeSource(availableSources.cycle(activeSource, BumperDirection.PREV))
-        },
-        onNext = {
-            applyThemeSource(availableSources.cycle(activeSource, BumperDirection.NEXT))
-        },
-        modifier = Modifier.firstDeckItem()
-    )
-
-    when (activeSource) {
-        ThemeSourceOption.STOCK -> {
+    GamepadLazyDeck(title = title, listState = listState) {
+        item(key = "theme_source") {
             GamepadChoiceCard(
-                title = stringResource(R.string.settings_stock_theme_title),
-                description = stringResource(R.string.settings_stock_theme_desc, stockVendorName),
-                selectedText = stringResource(effectiveSelectedTheme.displayNameRes),
-                icon = BdsaIcons.ColorLens,
-                onPrevious = {
-                    onSelectTheme(StockThemeOptions.cycle(effectiveSelectedTheme, BumperDirection.PREV))
-                },
-                onNext = {
-                    onSelectTheme(StockThemeOptions.cycle(effectiveSelectedTheme, BumperDirection.NEXT))
-                }
-            )
-        }
-
-        ThemeSourceOption.SYNC_MEGINGIARD -> {
-            GamepadActionCard(
-                title = stringResource(R.string.settings_megingiard_sync_title),
+                title = stringResource(R.string.settings_theme_source_title),
                 description = stringResource(
-                    R.string.settings_megingiard_sync_desc,
-                    stringResource(syncedMegingiardOption.displayNameRes)
-                ),
-                icon = BdsaIcons.Sync,
-                trailingContent = {
-                    GamepadPill(
-                        text = stringResource(R.string.settings_megingiard_sync_pill),
-                        isAccent = true
-                    )
-                },
-                onClick = {}
-            )
-        }
-
-        ThemeSourceOption.CUSTOM_PALETTE -> {
-            GamepadChoiceCard(
-                title = stringResource(R.string.settings_custom_palette_title),
-                description = stringResource(
-                    if (promotedToManager) {
-                        R.string.settings_custom_palette_desc_manager
+                    if (isMegingiardAvailable) {
+                        R.string.settings_theme_source_desc_with_sync
                     } else {
-                        R.string.settings_custom_palette_desc_assistant
+                        R.string.settings_theme_source_desc_no_sync
                     }
                 ),
-                selectedText = stringResource(effectiveSelectedTheme.displayNameRes),
-                icon = BdsaIcons.ColorLens,
+                selectedText = stringResource(activeSource.displayNameRes),
+                icon = BdsaIcons.Palette,
                 onPrevious = {
-                    onSelectTheme(MegingiardThemeOptions.cycle(effectiveSelectedTheme, BumperDirection.PREV))
+                    applyThemeSource(availableSources.cycle(activeSource, BumperDirection.PREV))
                 },
                 onNext = {
-                    onSelectTheme(MegingiardThemeOptions.cycle(effectiveSelectedTheme, BumperDirection.NEXT))
+                    applyThemeSource(availableSources.cycle(activeSource, BumperDirection.NEXT))
+                },
+                modifier = Modifier.firstDeckItem()
+            )
+        }
+
+        when (activeSource) {
+            ThemeSourceOption.STOCK -> {
+                item(key = "stock_theme") {
+                    GamepadChoiceCard(
+                        title = stringResource(R.string.settings_stock_theme_title),
+                        description = stringResource(R.string.settings_stock_theme_desc, stockVendorName),
+                        selectedText = stringResource(effectiveSelectedTheme.displayNameRes),
+                        icon = BdsaIcons.ColorLens,
+                        onPrevious = {
+                            onSelectTheme(StockThemeOptions.cycle(effectiveSelectedTheme, BumperDirection.PREV))
+                        },
+                        onNext = {
+                            onSelectTheme(StockThemeOptions.cycle(effectiveSelectedTheme, BumperDirection.NEXT))
+                        }
+                    )
+                }
+            }
+
+            ThemeSourceOption.SYNC_MEGINGIARD -> {
+                item(key = "megingiard_sync") {
+                    GamepadActionCard(
+                        title = stringResource(R.string.settings_megingiard_sync_title),
+                        description = stringResource(
+                            R.string.settings_megingiard_sync_desc,
+                            stringResource(syncedMegingiardOption.displayNameRes)
+                        ),
+                        icon = BdsaIcons.Sync,
+                        trailingContent = {
+                            GamepadPill(
+                                text = stringResource(R.string.settings_megingiard_sync_pill),
+                                isAccent = true
+                            )
+                        },
+                        onClick = {}
+                    )
+                }
+            }
+
+            ThemeSourceOption.CUSTOM_PALETTE -> {
+                item(key = "custom_palette") {
+                    GamepadChoiceCard(
+                        title = stringResource(R.string.settings_custom_palette_title),
+                        description = stringResource(
+                            if (promotedToManager) {
+                                R.string.settings_custom_palette_desc_manager
+                            } else {
+                                R.string.settings_custom_palette_desc_assistant
+                            }
+                        ),
+                        selectedText = stringResource(effectiveSelectedTheme.displayNameRes),
+                        icon = BdsaIcons.ColorLens,
+                        onPrevious = {
+                            onSelectTheme(MegingiardThemeOptions.cycle(effectiveSelectedTheme, BumperDirection.PREV))
+                        },
+                        onNext = {
+                            onSelectTheme(MegingiardThemeOptions.cycle(effectiveSelectedTheme, BumperDirection.NEXT))
+                        }
+                    )
+                }
+            }
+        }
+
+        if (effectiveSelectedTheme.supportsCustomAccent && activeSource != ThemeSourceOption.SYNC_MEGINGIARD) {
+            val accentColor = Color(customAccentArgb)
+            val customSwatchColor = Color(customSwatchColorArgb)
+            val isCustomAccent =
+                customAccentArgb == customSwatchColorArgb && accentColor !in MegingiardAccentPresets
+
+            item(key = "accent_color_palette") {
+                GamepadColorPaletteCard(
+                    title = stringResource(R.string.settings_accent_color_title),
+                    description = stringResource(
+                        R.string.settings_accent_color_desc,
+                        stringResource(effectiveSelectedTheme.displayNameRes)
+                    ),
+                    icon = BdsaIcons.FormatColorFill,
+                    paletteColors = MegingiardAccentPresets,
+                    selectedColor = accentColor,
+                    onColorSelected = { onSelectAccentColor(it.toArgb()) }
+                )
+            }
+
+            item(key = "custom_color") {
+                GamepadActionCard(
+                    title = stringResource(R.string.settings_custom_color_title),
+                    description = stringResource(R.string.settings_custom_color_desc),
+                    icon = BdsaIcons.Colorize,
+                    actionLeadingContent = {
+                        GamepadColorSwatch(
+                            color = customSwatchColor,
+                            isSelected = isCustomAccent
+                        )
+                    },
+                    onClick = onOpenCustomAccent
+                )
+            }
+        }
+
+        item(key = "ui_look") {
+            GamepadChoiceCard(
+                title = stringResource(R.string.settings_ui_look_title),
+                description = stringResource(R.string.settings_ui_look_desc),
+                selectedText = selectedUiLookPref.displayNameFor(context, profile),
+                icon = BdsaIcons.Layers,
+                onPrevious = {
+                    onSetUiLookMode(uiLookOptions.cycle(selectedUiLookPref, BumperDirection.PREV).id)
+                },
+                onNext = {
+                    onSetUiLookMode(uiLookOptions.cycle(selectedUiLookPref, BumperDirection.NEXT).id)
                 }
             )
         }
-    }
 
-    if (effectiveSelectedTheme.supportsCustomAccent && activeSource != ThemeSourceOption.SYNC_MEGINGIARD) {
-        val accentColor = Color(customAccentArgb)
-        val customSwatchColor = Color(customSwatchColorArgb)
-        val isCustomAccent =
-            customAccentArgb == customSwatchColorArgb && accentColor !in MegingiardAccentPresets
-
-        GamepadColorPaletteCard(
-            title = stringResource(R.string.settings_accent_color_title),
-            description = stringResource(
-                R.string.settings_accent_color_desc,
-                stringResource(effectiveSelectedTheme.displayNameRes)
-            ),
-            icon = BdsaIcons.FormatColorFill,
-            paletteColors = MegingiardAccentPresets,
-            selectedColor = accentColor,
-            onColorSelected = { onSelectAccentColor(it.toArgb()) }
-        )
-
-        GamepadActionCard(
-            title = stringResource(R.string.settings_custom_color_title),
-            description = stringResource(R.string.settings_custom_color_desc),
-            icon = BdsaIcons.Colorize,
-            actionLeadingContent = {
-                GamepadColorSwatch(
-                    color = customSwatchColor,
-                    isSelected = isCustomAccent
-                )
-            },
-            onClick = onOpenCustomAccent
-        )
-    }
-
-    GamepadChoiceCard(
-        title = stringResource(R.string.settings_ui_look_title),
-        description = stringResource(R.string.settings_ui_look_desc),
-        selectedText = selectedUiLookPref.displayNameFor(context, profile),
-        icon = BdsaIcons.Layers,
-        onPrevious = {
-            onSetUiLookMode(uiLookOptions.cycle(selectedUiLookPref, BumperDirection.PREV).id)
-        },
-        onNext = {
-            onSetUiLookMode(uiLookOptions.cycle(selectedUiLookPref, BumperDirection.NEXT).id)
+        item(key = "retroid_readability") {
+            GamepadToggleCard(
+                title = stringResource(R.string.settings_retroid_readability_title),
+                description = stringResource(R.string.settings_retroid_readability_desc),
+                checked = retroidReadabilityBoost,
+                enabled = isRetroidLookActive,
+                icon = BdsaIcons.Tune,
+                onCheckedChange = onToggleRetroidReadabilityBoost
+            )
         }
-    )
 
-    GamepadToggleCard(
-        title = stringResource(R.string.settings_retroid_readability_title),
-        description = stringResource(R.string.settings_retroid_readability_desc),
-        checked = retroidReadabilityBoost,
-        enabled = isRetroidLookActive,
-        icon = BdsaIcons.Tune,
-        onCheckedChange = onToggleRetroidReadabilityBoost
-    )
+        item(key = "inject_os_theme") {
+            GamepadToggleCard(
+                title = stringResource(R.string.settings_inject_os_theme_title),
+                description = stringResource(R.string.settings_inject_os_theme_desc),
+                checked = injectSystemTheme,
+                icon = BdsaIcons.SettingsSuggest,
+                onCheckedChange = onToggleInjectSystemTheme
+            )
+        }
 
-    GamepadToggleCard(
-        title = stringResource(R.string.settings_inject_os_theme_title),
-        description = stringResource(R.string.settings_inject_os_theme_desc),
-        checked = injectSystemTheme,
-        icon = BdsaIcons.SettingsSuggest,
-        onCheckedChange = onToggleInjectSystemTheme
-    )
+        item(key = "overlay_transparency") {
+            GamepadSliderCard(
+                title = stringResource(R.string.settings_overlay_transparency_title),
+                description = stringResource(R.string.settings_overlay_transparency_desc),
+                value = overlayTransparencyPercent.toFloat(),
+                valueRange = SystemSettingsRepository.OVERLAY_TRANSPARENCY_MIN_PERCENT.toFloat()..
+                    SystemSettingsRepository.OVERLAY_TRANSPARENCY_MAX_PERCENT.toFloat(),
+                onValueChange = { rawValue ->
+                    val rounded = rawValue.roundToInt()
+                    if (rounded != overlayTransparencyPercent) {
+                        onSetOverlayTransparencyPercent(rounded)
+                        maybeShowSixtyNineToast(
+                            nextTransparency = rounded,
+                            nextCardTransparency = overlayCardTransparencyPercent,
+                            nextBlur = overlayBlurPercent
+                        )
+                    }
+                },
+                valueLabel = "${overlayTransparencyPercent}%",
+                step = 5f,
+                fineStep = 1f,
+                icon = BdsaIcons.Opacity
+            )
+        }
 
-    GamepadSliderCard(
-        title = stringResource(R.string.settings_overlay_transparency_title),
-        description = stringResource(R.string.settings_overlay_transparency_desc),
-        value = overlayTransparencyPercent.toFloat(),
-        valueRange = SystemSettingsRepository.OVERLAY_TRANSPARENCY_MIN_PERCENT.toFloat()..
-            SystemSettingsRepository.OVERLAY_TRANSPARENCY_MAX_PERCENT.toFloat(),
-        onValueChange = { rawValue ->
-            val rounded = rawValue.roundToInt()
-            if (rounded != overlayTransparencyPercent) {
-                onSetOverlayTransparencyPercent(rounded)
-                maybeShowSixtyNineToast(
-                    nextTransparency = rounded,
-                    nextCardTransparency = overlayCardTransparencyPercent,
-                    nextBlur = overlayBlurPercent
-                )
-            }
-        },
-        valueLabel = "${overlayTransparencyPercent}%",
-        step = 5f,
-        fineStep = 1f,
-        icon = BdsaIcons.Opacity
-    )
+        item(key = "overlay_card_transparency") {
+            GamepadSliderCard(
+                title = stringResource(R.string.settings_overlay_card_transparency_title),
+                description = stringResource(R.string.settings_overlay_card_transparency_desc),
+                value = overlayCardTransparencyPercent.toFloat(),
+                valueRange = SystemSettingsRepository.OVERLAY_CARD_TRANSPARENCY_MIN_PERCENT.toFloat()..
+                    SystemSettingsRepository.OVERLAY_CARD_TRANSPARENCY_MAX_PERCENT.toFloat(),
+                onValueChange = { rawValue ->
+                    val rounded = rawValue.roundToInt()
+                    if (rounded != overlayCardTransparencyPercent) {
+                        onSetOverlayCardTransparencyPercent(rounded)
+                        maybeShowSixtyNineToast(
+                            nextTransparency = overlayTransparencyPercent,
+                            nextCardTransparency = rounded,
+                            nextBlur = overlayBlurPercent
+                        )
+                    }
+                },
+                valueLabel = "${overlayCardTransparencyPercent}%",
+                step = 5f,
+                fineStep = 1f,
+                icon = BdsaIcons.Opacity
+            )
+        }
 
-    GamepadSliderCard(
-        title = stringResource(R.string.settings_overlay_card_transparency_title),
-        description = stringResource(R.string.settings_overlay_card_transparency_desc),
-        value = overlayCardTransparencyPercent.toFloat(),
-        valueRange = SystemSettingsRepository.OVERLAY_CARD_TRANSPARENCY_MIN_PERCENT.toFloat()..
-            SystemSettingsRepository.OVERLAY_CARD_TRANSPARENCY_MAX_PERCENT.toFloat(),
-        onValueChange = { rawValue ->
-            val rounded = rawValue.roundToInt()
-            if (rounded != overlayCardTransparencyPercent) {
-                onSetOverlayCardTransparencyPercent(rounded)
-                maybeShowSixtyNineToast(
-                    nextTransparency = overlayTransparencyPercent,
-                    nextCardTransparency = rounded,
-                    nextBlur = overlayBlurPercent
-                )
-            }
-        },
-        valueLabel = "${overlayCardTransparencyPercent}%",
-        step = 5f,
-        fineStep = 1f,
-        icon = BdsaIcons.Opacity
-    )
-
-    GamepadSliderCard(
-        title = stringResource(R.string.settings_overlay_blur_title),
-        description = stringResource(R.string.settings_overlay_blur_desc),
-        value = overlayBlurPercent.toFloat(),
-        valueRange = SystemSettingsRepository.OVERLAY_BLUR_MIN_PERCENT.toFloat()..
-            SystemSettingsRepository.OVERLAY_BLUR_MAX_PERCENT.toFloat(),
-        onValueChange = { rawValue ->
-            val rounded = rawValue.roundToInt()
-            if (rounded != overlayBlurPercent) {
-                onSetOverlayBlurPercent(rounded)
-                maybeShowSixtyNineToast(
-                    nextTransparency = overlayTransparencyPercent,
-                    nextCardTransparency = overlayCardTransparencyPercent,
-                    nextBlur = rounded
-                )
-            }
-        },
-        valueLabel = "${overlayBlurPercent}%",
-        step = 5f,
-        fineStep = 1f,
-        icon = BdsaIcons.BlurOn
-    )
+        item(key = "overlay_blur") {
+            GamepadSliderCard(
+                title = stringResource(R.string.settings_overlay_blur_title),
+                description = stringResource(R.string.settings_overlay_blur_desc),
+                value = overlayBlurPercent.toFloat(),
+                valueRange = SystemSettingsRepository.OVERLAY_BLUR_MIN_PERCENT.toFloat()..
+                    SystemSettingsRepository.OVERLAY_BLUR_MAX_PERCENT.toFloat(),
+                onValueChange = { rawValue ->
+                    val rounded = rawValue.roundToInt()
+                    if (rounded != overlayBlurPercent) {
+                        onSetOverlayBlurPercent(rounded)
+                        maybeShowSixtyNineToast(
+                            nextTransparency = overlayTransparencyPercent,
+                            nextCardTransparency = overlayCardTransparencyPercent,
+                            nextBlur = rounded
+                        )
+                    }
+                },
+                valueLabel = "${overlayBlurPercent}%",
+                step = 5f,
+                fineStep = 1f,
+                icon = BdsaIcons.BlurOn
+            )
+        }
+    }
 }
 
 @Composable

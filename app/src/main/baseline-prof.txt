@@ -1,0 +1,8 @@
+HSPLcom/stormpanda/betterdualscreenassistant/BetterDualScreenApp;->**(**)**
+HSPLcom/stormpanda/betterdualscreenassistant/MainActivity;->**(**)**
+HSPLcom/stormpanda/betterdualscreenassistant/MainActivityKt;->**(**)**
+HSPLcom/stormpanda/betterdualscreenassistant/MainActivityKt$**;->**(**)**
+HSPLcom/stormpanda/betterdualscreenassistant/settings/**;->**(**)**
+HSPLcom/stormpanda/betterdualscreenassistant/ui/theme/**;->**(**)**
+HSPLcom/stormpanda/betterdualscreenassistant/ui/icons/**;->**(**)**
+HSPLcom/stormpanda/megingiard/ui/**;->**(**)**
