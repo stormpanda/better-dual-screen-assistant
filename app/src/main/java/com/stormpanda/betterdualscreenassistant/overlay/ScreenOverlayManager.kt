@@ -221,6 +221,7 @@ class ScreenOverlayManager(
             if (clampedTransparency <= 0) return 0
             val internalRadius = com.stormpanda.betterdualscreenassistant.ui.theme.OverlayBackdropSpec
                 .resolveInternalBlurRadius(blurPercent)
+            if (internalRadius <= 0f) return 0
             val scale = computeOverlayNormalizedDensity(widthPx, heightPx)
             return (internalRadius * scale).roundToInt().coerceAtLeast(1)
         }

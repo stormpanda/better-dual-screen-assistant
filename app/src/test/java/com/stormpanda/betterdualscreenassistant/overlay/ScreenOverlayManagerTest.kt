@@ -559,7 +559,7 @@ class ScreenOverlayManagerTest {
     }
 
     @Test
-    fun `computeEffectiveBlurBehindRadiusPx returns zero when opaque and maps 0 to 100 percent to 10 to 100 scaled per display`() {
+    fun `computeEffectiveBlurBehindRadiusPx returns zero when opaque or blur is zero and scales 0 to 100 per display`() {
         assertEquals(
             0,
             ScreenOverlayManager.computeEffectiveBlurBehindRadiusPx(
@@ -569,9 +569,9 @@ class ScreenOverlayManagerTest {
                 heightPx = 1080
             )
         )
-        // AYN Thor 1240x1080 -> 1.5x normalized density (0% -> 10*1.5 = 15px, 50% -> 55*1.5 = 83px, 100% -> 100*1.5 = 150px)
+        // AYN Thor 1240x1080 -> 1.5x normalized density (0% -> 0px, 30% -> 45px, 50% -> 75px, 100% -> 150px)
         assertEquals(
-            15,
+            0,
             ScreenOverlayManager.computeEffectiveBlurBehindRadiusPx(
                 transparencyPercent = 50,
                 blurPercent = 0,
@@ -580,7 +580,16 @@ class ScreenOverlayManagerTest {
             )
         )
         assertEquals(
-            83,
+            45,
+            ScreenOverlayManager.computeEffectiveBlurBehindRadiusPx(
+                transparencyPercent = 50,
+                blurPercent = 30,
+                widthPx = 1240,
+                heightPx = 1080
+            )
+        )
+        assertEquals(
+            75,
             ScreenOverlayManager.computeEffectiveBlurBehindRadiusPx(
                 transparencyPercent = 50,
                 blurPercent = 50,
@@ -597,9 +606,9 @@ class ScreenOverlayManagerTest {
                 heightPx = 1080
             )
         )
-        // Retroid Pocket Duo 1280x960 -> 4/3x normalized density (0% -> 10*4/3 = 13px, 50% -> 55*4/3 = 73px, 100% -> 100*4/3 = 133px)
+        // Retroid Pocket Duo 1280x960 -> 4/3x normalized density (0% -> 0px, 30% -> 40px, 50% -> 67px, 100% -> 133px)
         assertEquals(
-            13,
+            0,
             ScreenOverlayManager.computeEffectiveBlurBehindRadiusPx(
                 transparencyPercent = 40,
                 blurPercent = 0,
@@ -608,7 +617,16 @@ class ScreenOverlayManagerTest {
             )
         )
         assertEquals(
-            73,
+            40,
+            ScreenOverlayManager.computeEffectiveBlurBehindRadiusPx(
+                transparencyPercent = 40,
+                blurPercent = 30,
+                widthPx = 1280,
+                heightPx = 960
+            )
+        )
+        assertEquals(
+            67,
             ScreenOverlayManager.computeEffectiveBlurBehindRadiusPx(
                 transparencyPercent = 40,
                 blurPercent = 50,
@@ -713,14 +731,14 @@ class ScreenOverlayManagerTest {
         setField("assistantBlurAnimator", mockAnim)
         setField("isAssistantShowing", true)
 
-        // Enable 50% transparency + 50% blur (internal 55) -> 83px on Thor (1.5x) with keep-alive dim
+        // Enable 50% transparency + 50% blur (internal 50) -> 75px on Thor (1.5x) with keep-alive dim
         manager.updateAssistantOverlayBackdrop(transparencyPercent = 50, blurPercent = 50)
         ShadowLooper.idleMainLooper()
         verify(exactly = 1) { mockAnim.cancel() }
         assertTrue((lp.flags and WindowManager.LayoutParams.FLAG_BLUR_BEHIND) != 0)
         assertTrue((lp.flags and WindowManager.LayoutParams.FLAG_DIM_BEHIND) != 0)
         assertEquals(ScreenOverlayManager.BLUR_KEEP_ALIVE_DIM_AMOUNT, lp.dimAmount, 0.0001f)
-        assertEquals(83, lp.blurBehindRadius)
+        assertEquals(75, lp.blurBehindRadius)
         verify(exactly = 1) { mockWm.updateViewLayout(dummyView, lp) }
 
         // Identical effective blur -> no redundant updateViewLayout
@@ -728,13 +746,27 @@ class ScreenOverlayManagerTest {
         ShadowLooper.idleMainLooper()
         verify(exactly = 1) { mockWm.updateViewLayout(dummyView, lp) }
 
-        // Returning to 0% transparency clears FLAG_BLUR_BEHIND & FLAG_DIM_BEHIND and resets dim/radius to 0
-        manager.updateAssistantOverlayBackdrop(transparencyPercent = 0, blurPercent = 50)
+        // Setting blur to 0% clears FLAG_BLUR_BEHIND & FLAG_DIM_BEHIND even while transparent
+        manager.updateAssistantOverlayBackdrop(transparencyPercent = 50, blurPercent = 0)
         ShadowLooper.idleMainLooper()
         assertEquals(0, lp.flags and WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
         assertEquals(0, lp.flags and WindowManager.LayoutParams.FLAG_DIM_BEHIND)
         assertEquals(0f, lp.dimAmount, 0.0001f)
         assertEquals(0, lp.blurBehindRadius)
         verify(exactly = 2) { mockWm.updateViewLayout(dummyView, lp) }
+
+        // Re-enable blur and then return to 0% transparency -> also clears blur and dim
+        manager.updateAssistantOverlayBackdrop(transparencyPercent = 50, blurPercent = 30)
+        ShadowLooper.idleMainLooper()
+        assertEquals(45, lp.blurBehindRadius)
+        verify(exactly = 3) { mockWm.updateViewLayout(dummyView, lp) }
+
+        manager.updateAssistantOverlayBackdrop(transparencyPercent = 0, blurPercent = 30)
+        ShadowLooper.idleMainLooper()
+        assertEquals(0, lp.flags and WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+        assertEquals(0, lp.flags and WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+        assertEquals(0f, lp.dimAmount, 0.0001f)
+        assertEquals(0, lp.blurBehindRadius)
+        verify(exactly = 4) { mockWm.updateViewLayout(dummyView, lp) }
     }
 }

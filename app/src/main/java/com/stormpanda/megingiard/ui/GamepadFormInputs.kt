@@ -473,7 +473,9 @@ fun GamepadSliderCard(
                 icon = BdsaIcons.Tune,
             )
             onDispose {
-                DialogToastManager.clear()
+                if (DialogToastManager.currentToast.value?.message == toastMessage) {
+                    DialogToastManager.clear()
+                }
             }
         } else {
             onDispose { }

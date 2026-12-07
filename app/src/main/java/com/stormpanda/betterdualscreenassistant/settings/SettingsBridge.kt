@@ -39,7 +39,7 @@ data class SettingsSnapshot(
     val retroidReadabilityBoost: Boolean = true,
     val overlayTransparencyPercent: Int = SystemSettingsRepository.OVERLAY_TRANSPARENCY_MIN_PERCENT,
     val overlayCardTransparencyPercent: Int = SystemSettingsRepository.OVERLAY_CARD_TRANSPARENCY_MIN_PERCENT,
-    val overlayBlurPercent: Int = SystemSettingsRepository.OVERLAY_BLUR_MIN_PERCENT,
+    val overlayBlurPercent: Int = SystemSettingsRepository.OVERLAY_BLUR_DEFAULT_PERCENT,
     val customAccentArgb: Int = DEFAULT_MEGINGIARD_ACCENT_ARGB,
     val injectOsTheme: Boolean = false,
     val syncedMegingiardOption: AppThemeOption = AppThemeOption.STOCK_DARK,

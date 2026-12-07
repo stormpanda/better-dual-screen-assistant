@@ -1763,9 +1763,13 @@ class SystemSettingsRepositoryTest {
         val firstRepo = SystemSettingsRepository(context)
         assertEquals(0, firstRepo.overlayTransparencyPercent.value)
         assertEquals(0, firstRepo.overlayCardTransparencyPercent.value)
-        assertEquals(0, firstRepo.overlayBlurPercent.value)
-        assertEquals(10f, SystemSettingsRepository.resolveOverlayBlurInternalRadius(0), 0.0001f)
-        assertEquals(55f, SystemSettingsRepository.resolveOverlayBlurInternalRadius(50), 0.0001f)
+        assertEquals(
+            SystemSettingsRepository.OVERLAY_BLUR_DEFAULT_PERCENT,
+            firstRepo.overlayBlurPercent.value
+        )
+        assertEquals(0f, SystemSettingsRepository.resolveOverlayBlurInternalRadius(0), 0.0001f)
+        assertEquals(30f, SystemSettingsRepository.resolveOverlayBlurInternalRadius(30), 0.0001f)
+        assertEquals(50f, SystemSettingsRepository.resolveOverlayBlurInternalRadius(50), 0.0001f)
         assertEquals(100f, SystemSettingsRepository.resolveOverlayBlurInternalRadius(100), 0.0001f)
 
         firstRepo.setOverlayTransparencyPercent(150)

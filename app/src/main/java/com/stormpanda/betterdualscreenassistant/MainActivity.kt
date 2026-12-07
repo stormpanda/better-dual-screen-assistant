@@ -2506,6 +2506,27 @@ private fun AppearanceSettingsTabContent(
     val isRetroidLookActive = selectedUiLookPref.resolve(profile) == TccUiLook.RETROID
     val uiLookOptions = TccUiLookPreference.entries
 
+    var wasAllSixtyNine by remember {
+        mutableStateOf(
+            overlayTransparencyPercent == 69 &&
+                overlayCardTransparencyPercent == 69 &&
+                overlayBlurPercent == 69
+        )
+    }
+    LaunchedEffect(
+        overlayTransparencyPercent,
+        overlayCardTransparencyPercent,
+        overlayBlurPercent
+    ) {
+        val isAllSixtyNine = overlayTransparencyPercent == 69 &&
+            overlayCardTransparencyPercent == 69 &&
+            overlayBlurPercent == 69
+        if (isAllSixtyNine && !wasAllSixtyNine) {
+            DialogToastManager.show("NICE!")
+        }
+        wasAllSixtyNine = isAllSixtyNine
+    }
+
     val availableSources = remember(isMegingiardAvailable) {
         if (isMegingiardAvailable) {
             listOf(

@@ -276,8 +276,8 @@ class SettingsBridgeProvider : ContentProvider() {
             }
             METHOD_SET_OVERLAY_BLUR -> {
                 repo.setOverlayBlurPercent(
-                    extras?.getInt(EXTRA_INT, SystemSettingsRepository.OVERLAY_BLUR_MIN_PERCENT)
-                        ?: SystemSettingsRepository.OVERLAY_BLUR_MIN_PERCENT
+                    extras?.getInt(EXTRA_INT, SystemSettingsRepository.OVERLAY_BLUR_DEFAULT_PERCENT)
+                        ?: SystemSettingsRepository.OVERLAY_BLUR_DEFAULT_PERCENT
                 )
                 SettingsSnapshot.captureFrom(repo, pluginRegistry).toBundle()
             }

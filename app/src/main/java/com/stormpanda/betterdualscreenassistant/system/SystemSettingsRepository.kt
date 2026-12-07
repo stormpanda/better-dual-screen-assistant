@@ -142,7 +142,8 @@ class SystemSettingsRepository(private val context: Context) {
         const val OVERLAY_CARD_TRANSPARENCY_MAX_PERCENT = 100
         const val OVERLAY_BLUR_MIN_PERCENT = 0
         const val OVERLAY_BLUR_MAX_PERCENT = 100
-        const val OVERLAY_BLUR_MIN_INTERNAL_RADIUS = 10
+        const val OVERLAY_BLUR_DEFAULT_PERCENT = 30
+        const val OVERLAY_BLUR_MIN_INTERNAL_RADIUS = 0
         const val OVERLAY_BLUR_MAX_INTERNAL_RADIUS = 100
 
         fun resolveOverlayBlurInternalRadius(blurPercent: Int): Float {
@@ -447,7 +448,7 @@ class SystemSettingsRepository(private val context: Context) {
     val overlayCardTransparencyPercent: StateFlow<Int> = _overlayCardTransparencyPercent.asStateFlow()
 
     private val _overlayBlurPercent = MutableStateFlow(
-        prefs.getInt(PREF_OVERLAY_BLUR_PERCENT, OVERLAY_BLUR_MIN_PERCENT)
+        prefs.getInt(PREF_OVERLAY_BLUR_PERCENT, OVERLAY_BLUR_DEFAULT_PERCENT)
             .coerceIn(OVERLAY_BLUR_MIN_PERCENT, OVERLAY_BLUR_MAX_PERCENT)
     )
     val overlayBlurPercent: StateFlow<Int> = _overlayBlurPercent.asStateFlow()

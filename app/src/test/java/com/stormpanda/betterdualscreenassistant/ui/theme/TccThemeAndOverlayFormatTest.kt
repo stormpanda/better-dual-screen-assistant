@@ -754,8 +754,8 @@ class TccThemeAndOverlayFormatTest {
         assertEquals(0, opaque.blurPercent)
         assertEquals(1f, opaque.backgroundAlpha, 0.0001f)
         assertEquals(1f, opaque.cardAlpha, 0.0001f)
-        assertEquals(10f, opaque.backgroundBlurRadius, 0.0001f)
-        assertEquals(10f, opaque.cardBlurRadius, 0.0001f)
+        assertEquals(0f, opaque.backgroundBlurRadius, 0.0001f)
+        assertEquals(0f, opaque.cardBlurRadius, 0.0001f)
 
         val independent = OverlayBackdropSpec.fromSettings(
             transparencyPercent = 60,
@@ -766,8 +766,8 @@ class TccThemeAndOverlayFormatTest {
         assertEquals(20, independent.cardTransparencyPercent)
         assertEquals(0.40f, independent.backgroundAlpha, 0.0001f)
         assertEquals(0.80f, independent.cardAlpha, 0.0001f)
-        assertEquals(32.5f, independent.backgroundBlurRadius, 0.0001f)
-        assertEquals(32.5f, independent.cardBlurRadius, 0.0001f)
+        assertEquals(25f, independent.backgroundBlurRadius, 0.0001f)
+        assertEquals(25f, independent.cardBlurRadius, 0.0001f)
 
         val half = OverlayBackdropSpec.fromSettings(
             transparencyPercent = 50,
@@ -779,8 +779,8 @@ class TccThemeAndOverlayFormatTest {
         assertEquals(50, half.blurPercent)
         assertEquals(0.5f, half.backgroundAlpha, 0.0001f)
         assertEquals(0.5f, half.cardAlpha, 0.0001f)
-        assertEquals(55f, half.backgroundBlurRadius, 0.0001f)
-        assertEquals(55f, half.cardBlurRadius, 0.0001f)
+        assertEquals(50f, half.backgroundBlurRadius, 0.0001f)
+        assertEquals(50f, half.cardBlurRadius, 0.0001f)
 
         val clear = OverlayBackdropSpec.fromSettings(
             transparencyPercent = 100,
@@ -803,7 +803,7 @@ class TccThemeAndOverlayFormatTest {
         assertEquals(0, clampedLow.blurPercent)
         assertEquals(1f, clampedLow.backgroundAlpha, 0.0001f)
         assertEquals(1f, clampedLow.cardAlpha, 0.0001f)
-        assertEquals(10f, clampedLow.backgroundBlurRadius, 0.0001f)
+        assertEquals(0f, clampedLow.backgroundBlurRadius, 0.0001f)
 
         val clampedHigh = OverlayBackdropSpec.fromSettings(
             transparencyPercent = 250,
