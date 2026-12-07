@@ -656,6 +656,7 @@ val LocalTccColors = compositionLocalOf { PureBlackTccPalette }
 @Immutable
 data class OverlayBackdropSpec(
     val transparencyPercent: Int = SystemSettingsRepository.OVERLAY_TRANSPARENCY_MIN_PERCENT,
+    val cardTransparencyPercent: Int = SystemSettingsRepository.OVERLAY_CARD_TRANSPARENCY_MIN_PERCENT,
     val blurPercent: Int = SystemSettingsRepository.OVERLAY_BLUR_MIN_PERCENT,
     val backgroundAlpha: Float = 1f,
     val cardAlpha: Float = 1f,
@@ -663,7 +664,6 @@ data class OverlayBackdropSpec(
     val cardBlurRadius: Float = SystemSettingsRepository.OVERLAY_BLUR_MIN_INTERNAL_RADIUS.toFloat()
 ) {
     companion object {
-        const val MAX_CARD_TRANSPARENCY_PERCENT = 35
         val Opaque = OverlayBackdropSpec()
 
         fun resolveInternalBlurRadius(blurPercent: Int): Float {
@@ -680,11 +680,16 @@ data class OverlayBackdropSpec(
 
         fun fromSettings(
             transparencyPercent: Int,
+            cardTransparencyPercent: Int,
             blurPercent: Int
         ): OverlayBackdropSpec {
             val clampedTransparency = transparencyPercent.coerceIn(
                 SystemSettingsRepository.OVERLAY_TRANSPARENCY_MIN_PERCENT,
                 SystemSettingsRepository.OVERLAY_TRANSPARENCY_MAX_PERCENT
+            )
+            val clampedCardTransparency = cardTransparencyPercent.coerceIn(
+                SystemSettingsRepository.OVERLAY_CARD_TRANSPARENCY_MIN_PERCENT,
+                SystemSettingsRepository.OVERLAY_CARD_TRANSPARENCY_MAX_PERCENT
             )
             val clampedBlurPercent = blurPercent.coerceIn(
                 SystemSettingsRepository.OVERLAY_BLUR_MIN_PERCENT,
@@ -692,9 +697,10 @@ data class OverlayBackdropSpec(
             )
             val internalBlur = resolveInternalBlurRadius(clampedBlurPercent)
             val backgroundOpacity = (100 - clampedTransparency) / 100f
-            val cardOpacity = (100 - clampedTransparency.coerceAtMost(MAX_CARD_TRANSPARENCY_PERCENT)) / 100f
+            val cardOpacity = (100 - clampedCardTransparency) / 100f
             return OverlayBackdropSpec(
                 transparencyPercent = clampedTransparency,
+                cardTransparencyPercent = clampedCardTransparency,
                 blurPercent = clampedBlurPercent,
                 backgroundAlpha = backgroundOpacity,
                 cardAlpha = cardOpacity,

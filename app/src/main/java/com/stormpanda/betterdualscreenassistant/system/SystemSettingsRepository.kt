@@ -134,9 +134,12 @@ class SystemSettingsRepository(private val context: Context) {
         const val PREF_UI_LOOK_MODE = "ui_look_mode"
         const val PREF_RETROID_READABILITY_BOOST = "retroid_readability_boost"
         const val PREF_OVERLAY_TRANSPARENCY_PERCENT = "overlay_transparency_percent"
+        const val PREF_OVERLAY_CARD_TRANSPARENCY_PERCENT = "overlay_card_transparency_percent"
         const val PREF_OVERLAY_BLUR_PERCENT = "overlay_blur_percent"
         const val OVERLAY_TRANSPARENCY_MIN_PERCENT = 0
         const val OVERLAY_TRANSPARENCY_MAX_PERCENT = 100
+        const val OVERLAY_CARD_TRANSPARENCY_MIN_PERCENT = 0
+        const val OVERLAY_CARD_TRANSPARENCY_MAX_PERCENT = 100
         const val OVERLAY_BLUR_MIN_PERCENT = 0
         const val OVERLAY_BLUR_MAX_PERCENT = 100
         const val OVERLAY_BLUR_MIN_INTERNAL_RADIUS = 10
@@ -431,6 +434,17 @@ class SystemSettingsRepository(private val context: Context) {
             .coerceIn(OVERLAY_TRANSPARENCY_MIN_PERCENT, OVERLAY_TRANSPARENCY_MAX_PERCENT)
     )
     val overlayTransparencyPercent: StateFlow<Int> = _overlayTransparencyPercent.asStateFlow()
+
+    private val _overlayCardTransparencyPercent = MutableStateFlow(
+        prefs.getInt(
+            PREF_OVERLAY_CARD_TRANSPARENCY_PERCENT,
+            OVERLAY_CARD_TRANSPARENCY_MIN_PERCENT
+        ).coerceIn(
+            OVERLAY_CARD_TRANSPARENCY_MIN_PERCENT,
+            OVERLAY_CARD_TRANSPARENCY_MAX_PERCENT
+        )
+    )
+    val overlayCardTransparencyPercent: StateFlow<Int> = _overlayCardTransparencyPercent.asStateFlow()
 
     private val _overlayBlurPercent = MutableStateFlow(
         prefs.getInt(PREF_OVERLAY_BLUR_PERCENT, OVERLAY_BLUR_MIN_PERCENT)
@@ -2001,6 +2015,16 @@ class SystemSettingsRepository(private val context: Context) {
         if (_overlayTransparencyPercent.value == normalized) return
         _overlayTransparencyPercent.value = normalized
         prefs.edit().putInt(PREF_OVERLAY_TRANSPARENCY_PERCENT, normalized).apply()
+    }
+
+    fun setOverlayCardTransparencyPercent(percent: Int) {
+        val normalized = percent.coerceIn(
+            OVERLAY_CARD_TRANSPARENCY_MIN_PERCENT,
+            OVERLAY_CARD_TRANSPARENCY_MAX_PERCENT
+        )
+        if (_overlayCardTransparencyPercent.value == normalized) return
+        _overlayCardTransparencyPercent.value = normalized
+        prefs.edit().putInt(PREF_OVERLAY_CARD_TRANSPARENCY_PERCENT, normalized).apply()
     }
 
     fun setOverlayBlurPercent(percent: Int) {

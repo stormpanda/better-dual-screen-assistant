@@ -358,8 +358,10 @@
     <string name="settings_retroid_readability_desc">Retroid 스타일에서 타일·슬라이더·상태 표시·대화상자의 픽셀 글꼴 확대</string>
     <string name="settings_inject_os_theme_title">시스템에 테마 색상 적용</string>
     <string name="settings_inject_os_theme_desc">현재 테마 색상을 안드로이드 시스템 UI와 설정 앱에 적용 (theme_customization_overlay_packages)</string>
-    <string name="settings_overlay_transparency_title">오버레이 투명도</string>
-    <string name="settings_overlay_transparency_desc">하단 화면의 앱이 비쳐 보이도록 오버레이 배경과 카드의 투명도 조절</string>
+    <string name="settings_overlay_transparency_title">오버레이 배경 투명도</string>
+    <string name="settings_overlay_transparency_desc">하단 화면의 앱이 비쳐 보이도록 오버레이 배경의 투명도 조절</string>
+    <string name="settings_overlay_card_transparency_title">오버레이 카드 투명도</string>
+    <string name="settings_overlay_card_transparency_desc">배경 위 오버레이 카드의 투명도 조절</string>
     <string name="settings_overlay_blur_title">오버레이 블러</string>
     <string name="settings_overlay_blur_desc">투명도가 0%보다 높을 때 오버레이 뒤 하단 화면을 흐리게 처리</string>
 

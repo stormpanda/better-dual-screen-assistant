@@ -67,6 +67,7 @@ class SettingsBridgeProvider : ContentProvider() {
         const val METHOD_SET_UI_LOOK_MODE = "set_ui_look_mode"
         const val METHOD_SET_RETROID_READABILITY_BOOST = "set_retroid_readability_boost"
         const val METHOD_SET_OVERLAY_TRANSPARENCY = "set_overlay_transparency"
+        const val METHOD_SET_OVERLAY_CARD_TRANSPARENCY = "set_overlay_card_transparency"
         const val METHOD_SET_OVERLAY_BLUR = "set_overlay_blur"
         const val METHOD_SET_CUSTOM_ACCENT_ARGB = "set_custom_accent_argb"
         const val METHOD_SET_INJECT_OS_THEME = "set_inject_os_theme"
@@ -261,6 +262,15 @@ class SettingsBridgeProvider : ContentProvider() {
                 repo.setOverlayTransparencyPercent(
                     extras?.getInt(EXTRA_INT, SystemSettingsRepository.OVERLAY_TRANSPARENCY_MIN_PERCENT)
                         ?: SystemSettingsRepository.OVERLAY_TRANSPARENCY_MIN_PERCENT
+                )
+                SettingsSnapshot.captureFrom(repo, pluginRegistry).toBundle()
+            }
+            METHOD_SET_OVERLAY_CARD_TRANSPARENCY -> {
+                repo.setOverlayCardTransparencyPercent(
+                    extras?.getInt(
+                        EXTRA_INT,
+                        SystemSettingsRepository.OVERLAY_CARD_TRANSPARENCY_MIN_PERCENT
+                    ) ?: SystemSettingsRepository.OVERLAY_CARD_TRANSPARENCY_MIN_PERCENT
                 )
                 SettingsSnapshot.captureFrom(repo, pluginRegistry).toBundle()
             }

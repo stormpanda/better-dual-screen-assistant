@@ -367,8 +367,10 @@
     <string name="settings_retroid_readability_desc">Increase pixel font sizes across overlay tiles, sliders, telemetry readouts, and dialogs when using the Retroid UI look</string>
     <string name="settings_inject_os_theme_title">Inject Theme Colors into OS</string>
     <string name="settings_inject_os_theme_desc">Push active theme palette to Android SystemUI and Settings app via theme_customization_overlay_packages</string>
-    <string name="settings_overlay_transparency_title">Overlay Transparency</string>
-    <string name="settings_overlay_transparency_desc">Adjust transparency of the overlay background and cards so apps underneath show through</string>
+    <string name="settings_overlay_transparency_title">Overlay Background Transparency</string>
+    <string name="settings_overlay_transparency_desc">Adjust transparency of the overlay background so apps underneath show through</string>
+    <string name="settings_overlay_card_transparency_title">Overlay Card Transparency</string>
+    <string name="settings_overlay_card_transparency_desc">Adjust transparency of the overlay cards over the background</string>
     <string name="settings_overlay_blur_title">Overlay Blur</string>
     <string name="settings_overlay_blur_desc">Blur the bottom screen behind the overlay when transparency is above 0%</string>
 

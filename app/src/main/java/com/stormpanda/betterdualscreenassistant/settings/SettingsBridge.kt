@@ -38,6 +38,7 @@ data class SettingsSnapshot(
     val uiLookMode: Int = 0,
     val retroidReadabilityBoost: Boolean = true,
     val overlayTransparencyPercent: Int = SystemSettingsRepository.OVERLAY_TRANSPARENCY_MIN_PERCENT,
+    val overlayCardTransparencyPercent: Int = SystemSettingsRepository.OVERLAY_CARD_TRANSPARENCY_MIN_PERCENT,
     val overlayBlurPercent: Int = SystemSettingsRepository.OVERLAY_BLUR_MIN_PERCENT,
     val customAccentArgb: Int = DEFAULT_MEGINGIARD_ACCENT_ARGB,
     val injectOsTheme: Boolean = false,
@@ -70,6 +71,7 @@ data class SettingsSnapshot(
         putInt(KEY_UI_LOOK_MODE, uiLookMode)
         putBoolean(KEY_RETROID_READABILITY_BOOST, retroidReadabilityBoost)
         putInt(KEY_OVERLAY_TRANSPARENCY_PERCENT, overlayTransparencyPercent)
+        putInt(KEY_OVERLAY_CARD_TRANSPARENCY_PERCENT, overlayCardTransparencyPercent)
         putInt(KEY_OVERLAY_BLUR_PERCENT, overlayBlurPercent)
         putInt(KEY_CUSTOM_ACCENT_ARGB, customAccentArgb)
         putBoolean(KEY_INJECT_OS_THEME, injectOsTheme)
@@ -105,6 +107,7 @@ data class SettingsSnapshot(
         private const val KEY_UI_LOOK_MODE = "snap_ui_look_mode"
         private const val KEY_RETROID_READABILITY_BOOST = "snap_retroid_readability"
         private const val KEY_OVERLAY_TRANSPARENCY_PERCENT = "snap_overlay_transparency_percent"
+        private const val KEY_OVERLAY_CARD_TRANSPARENCY_PERCENT = "snap_overlay_card_transparency_percent"
         private const val KEY_OVERLAY_BLUR_PERCENT = "snap_overlay_blur_percent"
         private const val KEY_CUSTOM_ACCENT_ARGB = "snap_custom_accent_argb"
         private const val KEY_INJECT_OS_THEME = "snap_inject_os_theme"
@@ -158,6 +161,10 @@ data class SettingsSnapshot(
                 overlayTransparencyPercent = bundle.getInt(
                     KEY_OVERLAY_TRANSPARENCY_PERCENT,
                     default.overlayTransparencyPercent
+                ),
+                overlayCardTransparencyPercent = bundle.getInt(
+                    KEY_OVERLAY_CARD_TRANSPARENCY_PERCENT,
+                    default.overlayCardTransparencyPercent
                 ),
                 overlayBlurPercent = bundle.getInt(
                     KEY_OVERLAY_BLUR_PERCENT,
@@ -233,6 +240,7 @@ data class SettingsSnapshot(
             uiLookMode = repo.uiLookMode.value,
             retroidReadabilityBoost = repo.retroidReadabilityBoost.value,
             overlayTransparencyPercent = repo.overlayTransparencyPercent.value,
+            overlayCardTransparencyPercent = repo.overlayCardTransparencyPercent.value,
             overlayBlurPercent = repo.overlayBlurPercent.value,
             customAccentArgb = repo.customAccentArgb.value,
             injectOsTheme = repo.injectOsTheme.value,
@@ -269,6 +277,7 @@ data class SettingsSnapshot(
             repo.uiLookMode,
             repo.retroidReadabilityBoost,
             repo.overlayTransparencyPercent,
+            repo.overlayCardTransparencyPercent,
             repo.overlayBlurPercent,
             repo.customAccentArgb,
             repo.injectOsTheme,
@@ -459,6 +468,7 @@ interface SettingsBridge {
     fun setUiLookMode(mode: Int)
     fun setRetroidReadabilityBoost(enabled: Boolean)
     fun setOverlayTransparencyPercent(percent: Int)
+    fun setOverlayCardTransparencyPercent(percent: Int)
     fun setOverlayBlurPercent(percent: Int)
     fun setCustomAccentArgb(argb: Int)
     fun setInjectOsTheme(enabled: Boolean)
@@ -669,6 +679,11 @@ internal class InProcessSettingsBridge(
 
     override fun setOverlayTransparencyPercent(percent: Int) {
         repo.setOverlayTransparencyPercent(percent)
+        refreshSnapshotNow()
+    }
+
+    override fun setOverlayCardTransparencyPercent(percent: Int) {
+        repo.setOverlayCardTransparencyPercent(percent)
         refreshSnapshotNow()
     }
 
@@ -937,6 +952,10 @@ internal class RemoteSettingsBridge(
 
     override fun setOverlayTransparencyPercent(percent: Int) {
         callIntMutator(SettingsBridgeProvider.METHOD_SET_OVERLAY_TRANSPARENCY, percent)
+    }
+
+    override fun setOverlayCardTransparencyPercent(percent: Int) {
+        callIntMutator(SettingsBridgeProvider.METHOD_SET_OVERLAY_CARD_TRANSPARENCY, percent)
     }
 
     override fun setOverlayBlurPercent(percent: Int) {

@@ -563,6 +563,7 @@ private fun BetterDualScreenSettingsScreen(bridge: SettingsBridge) {
     val uiLookMode = snapshot.uiLookMode
     val retroidReadabilityBoost = snapshot.retroidReadabilityBoost
     val overlayTransparencyPercent = snapshot.overlayTransparencyPercent
+    val overlayCardTransparencyPercent = snapshot.overlayCardTransparencyPercent
     val overlayBlurPercent = snapshot.overlayBlurPercent
     val selectedTheme = AppThemeOption.fromId(themeModeId)
     val customAccentArgb = snapshot.customAccentArgb
@@ -917,6 +918,7 @@ private fun BetterDualScreenSettingsScreen(bridge: SettingsBridge) {
                                                 uiLookMode = uiLookMode,
                                                 retroidReadabilityBoost = retroidReadabilityBoost,
                                                 overlayTransparencyPercent = overlayTransparencyPercent,
+                                                overlayCardTransparencyPercent = overlayCardTransparencyPercent,
                                                 overlayBlurPercent = overlayBlurPercent,
                                                 customAccentArgb = customAccentArgb,
                                                 customSwatchColorArgb = customSwatchColorArgb,
@@ -931,6 +933,9 @@ private fun BetterDualScreenSettingsScreen(bridge: SettingsBridge) {
                                                 },
                                                 onSetOverlayTransparencyPercent = {
                                                     bridge.setOverlayTransparencyPercent(it)
+                                                },
+                                                onSetOverlayCardTransparencyPercent = {
+                                                    bridge.setOverlayCardTransparencyPercent(it)
                                                 },
                                                 onSetOverlayBlurPercent = {
                                                     bridge.setOverlayBlurPercent(it)
@@ -2477,6 +2482,7 @@ private fun AppearanceSettingsTabContent(
     uiLookMode: Int,
     retroidReadabilityBoost: Boolean,
     overlayTransparencyPercent: Int,
+    overlayCardTransparencyPercent: Int,
     overlayBlurPercent: Int,
     customAccentArgb: Int,
     customSwatchColorArgb: Int,
@@ -2488,6 +2494,7 @@ private fun AppearanceSettingsTabContent(
     onSetUiLookMode: (Int) -> Unit,
     onToggleRetroidReadabilityBoost: (Boolean) -> Unit,
     onSetOverlayTransparencyPercent: (Int) -> Unit,
+    onSetOverlayCardTransparencyPercent: (Int) -> Unit,
     onSetOverlayBlurPercent: (Int) -> Unit,
     onSelectAccentColor: (Int) -> Unit,
     onOpenCustomAccent: () -> Unit,
@@ -2706,6 +2713,23 @@ private fun AppearanceSettingsTabContent(
             }
         },
         valueLabel = "${overlayTransparencyPercent}%",
+        step = 1f,
+        icon = BdsaIcons.Opacity
+    )
+
+    GamepadSliderCard(
+        title = stringResource(R.string.settings_overlay_card_transparency_title),
+        description = stringResource(R.string.settings_overlay_card_transparency_desc),
+        value = overlayCardTransparencyPercent.toFloat(),
+        valueRange = SystemSettingsRepository.OVERLAY_CARD_TRANSPARENCY_MIN_PERCENT.toFloat()..
+            SystemSettingsRepository.OVERLAY_CARD_TRANSPARENCY_MAX_PERCENT.toFloat(),
+        onValueChange = { rawValue ->
+            val rounded = rawValue.roundToInt()
+            if (rounded != overlayCardTransparencyPercent) {
+                onSetOverlayCardTransparencyPercent(rounded)
+            }
+        },
+        valueLabel = "${overlayCardTransparencyPercent}%",
         step = 1f,
         icon = BdsaIcons.Opacity
     )

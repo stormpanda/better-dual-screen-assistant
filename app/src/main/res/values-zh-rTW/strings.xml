@@ -358,8 +358,10 @@
     <string name="settings_retroid_readability_desc">使用 Retroid 介面風格時放大浮動視窗圖塊、滑桿、遙測數值與對話框的像素字體</string>
     <string name="settings_inject_os_theme_title">將主題色彩注入系統</string>
     <string name="settings_inject_os_theme_desc">透過 theme_customization_overlay_packages 將目前主題配色套用至 Android 系統介面與設定</string>
-    <string name="settings_overlay_transparency_title">浮動視窗透明度</string>
-    <string name="settings_overlay_transparency_desc">調整浮動視窗背景與卡片的透明度，讓下方螢幕的應用程式透出</string>
+    <string name="settings_overlay_transparency_title">浮動視窗背景透明度</string>
+    <string name="settings_overlay_transparency_desc">調整浮動視窗背景的透明度，讓下方螢幕的應用程式透出</string>
+    <string name="settings_overlay_card_transparency_title">浮動視窗卡片透明度</string>
+    <string name="settings_overlay_card_transparency_desc">調整背景上方浮動視窗卡片的透明度</string>
     <string name="settings_overlay_blur_title">浮動視窗模糊</string>
     <string name="settings_overlay_blur_desc">當透明度高於 0% 時，模糊浮動視窗背後的下方螢幕畫面</string>
 

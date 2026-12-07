@@ -1762,16 +1762,22 @@ class SystemSettingsRepositoryTest {
     fun `overlay transparency and blur persist and clamp to configured bounds`() {
         val firstRepo = SystemSettingsRepository(context)
         assertEquals(0, firstRepo.overlayTransparencyPercent.value)
+        assertEquals(0, firstRepo.overlayCardTransparencyPercent.value)
         assertEquals(0, firstRepo.overlayBlurPercent.value)
         assertEquals(10f, SystemSettingsRepository.resolveOverlayBlurInternalRadius(0), 0.0001f)
         assertEquals(55f, SystemSettingsRepository.resolveOverlayBlurInternalRadius(50), 0.0001f)
         assertEquals(100f, SystemSettingsRepository.resolveOverlayBlurInternalRadius(100), 0.0001f)
 
         firstRepo.setOverlayTransparencyPercent(150)
+        firstRepo.setOverlayCardTransparencyPercent(180)
         firstRepo.setOverlayBlurPercent(999)
         assertEquals(
             SystemSettingsRepository.OVERLAY_TRANSPARENCY_MAX_PERCENT,
             firstRepo.overlayTransparencyPercent.value
+        )
+        assertEquals(
+            SystemSettingsRepository.OVERLAY_CARD_TRANSPARENCY_MAX_PERCENT,
+            firstRepo.overlayCardTransparencyPercent.value
         )
         assertEquals(
             SystemSettingsRepository.OVERLAY_BLUR_MAX_PERCENT,
@@ -1779,15 +1785,19 @@ class SystemSettingsRepositoryTest {
         )
 
         firstRepo.setOverlayTransparencyPercent(-10)
+        firstRepo.setOverlayCardTransparencyPercent(-25)
         firstRepo.setOverlayBlurPercent(-5)
         assertEquals(0, firstRepo.overlayTransparencyPercent.value)
+        assertEquals(0, firstRepo.overlayCardTransparencyPercent.value)
         assertEquals(0, firstRepo.overlayBlurPercent.value)
 
         firstRepo.setOverlayTransparencyPercent(55)
+        firstRepo.setOverlayCardTransparencyPercent(28)
         firstRepo.setOverlayBlurPercent(63)
 
         val secondRepo = SystemSettingsRepository(context)
         assertEquals(55, secondRepo.overlayTransparencyPercent.value)
+        assertEquals(28, secondRepo.overlayCardTransparencyPercent.value)
         assertEquals(63, secondRepo.overlayBlurPercent.value)
     }
 }
