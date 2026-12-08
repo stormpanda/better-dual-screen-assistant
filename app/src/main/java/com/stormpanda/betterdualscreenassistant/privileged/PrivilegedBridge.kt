@@ -1505,6 +1505,7 @@ object PrivilegedBridge {
                 binder.transact(PrivilegedHelperMain.TRANSACTION_CAPTURE_SCREENSHOT, data, reply, 0)
                 reply.readException()
                 if (reply.readInt() == 1) {
+                    touchJavaWorkerActivity()
                     scanScreenshotFiles(context, paths)
                     return true
                 }
@@ -1557,13 +1558,20 @@ object PrivilegedBridge {
             try {
                 cacheDir.mkdirs()
                 val dArg = if (!topPhysId.isNullOrEmpty()) "-d $topPhysId" else ""
-                val captureCmd = listOf(
-                    "/system/bin/screencap -p $dArg ${PServerClient.shellQuote(topTmp.absolutePath)}",
-                    "/system/bin/screencap -p -d $bottomPhysId ${PServerClient.shellQuote(bottomTmp.absolutePath)}",
-                    "chmod 644 ${PServerClient.shellQuote(topTmp.absolutePath)} ${PServerClient.shellQuote(bottomTmp.absolutePath)}"
-                ).joinToString(" && ")
-                val capRes = PServerClient.exec(captureCmd, wait = true)
-                if (!capRes.isSuccess) return false
+                val topQuoted = PServerClient.shellQuote(topTmp.absolutePath)
+                val bottomQuoted = PServerClient.shellQuote(bottomTmp.absolutePath)
+                if (!PServerClient.exec("/system/bin/screencap -p $dArg $topQuoted", wait = true).isSuccess) {
+                    return false
+                }
+                if (!PServerClient.exec("/system/bin/screencap -p -d $bottomPhysId $bottomQuoted", wait = true).isSuccess) {
+                    return false
+                }
+                if (!PServerClient.exec("chmod 644 $topQuoted", wait = true).isSuccess) {
+                    return false
+                }
+                if (!PServerClient.exec("chmod 644 $bottomQuoted", wait = true).isSuccess) {
+                    return false
+                }
                 if (!topTmp.exists() || topTmp.length() <= 0L || !bottomTmp.exists() || bottomTmp.length() <= 0L) {
                     return false
                 }
@@ -1580,9 +1588,15 @@ object PrivilegedBridge {
                     fos.flush()
                 }
                 if (!combinedTmp.exists() || combinedTmp.length() <= 0L) return false
-                val copyCmd = "mkdir -p ${PServerClient.shellQuote(dir)} && " +
-                    "cp ${PServerClient.shellQuote(combinedTmp.absolutePath)} ${PServerClient.shellQuote(combinedPath)}"
-                val copyRes = PServerClient.exec(copyCmd, wait = true)
+                val mkdirRes = PServerClient.exec("mkdir -p ${PServerClient.shellQuote(dir)}", wait = true)
+                val copyRes = if (mkdirRes.isSuccess) {
+                    PServerClient.exec(
+                        "cp ${PServerClient.shellQuote(combinedTmp.absolutePath)} ${PServerClient.shellQuote(combinedPath)}",
+                        wait = true
+                    )
+                } else {
+                    mkdirRes
+                }
                 var ok = copyRes.isSuccess
                 if (File("/sdcard").exists()) {
                     val outFile = File(combinedPath)
@@ -1631,17 +1645,20 @@ object PrivilegedBridge {
             }
         }
 
-        val cmds = mutableListOf("mkdir -p ${PServerClient.shellQuote(dir)}")
-        if (wantTop) {
+        var allNonEmpty = PServerClient.exec("mkdir -p ${PServerClient.shellQuote(dir)}", wait = true).isSuccess
+        if (allNonEmpty && wantTop) {
             val dArg = if (!topPhysId.isNullOrEmpty()) "-d $topPhysId" else ""
-            cmds.add("/system/bin/screencap -p $dArg ${PServerClient.shellQuote(topPath)}")
+            allNonEmpty = PServerClient.exec(
+                "/system/bin/screencap -p $dArg ${PServerClient.shellQuote(topPath)}",
+                wait = true
+            ).isSuccess
         }
-        if (wantBottom) {
-            cmds.add("/system/bin/screencap -p -d $bottomPhysId ${PServerClient.shellQuote(bottomPath)}")
+        if (allNonEmpty && wantBottom) {
+            allNonEmpty = PServerClient.exec(
+                "/system/bin/screencap -p -d $bottomPhysId ${PServerClient.shellQuote(bottomPath)}",
+                wait = true
+            ).isSuccess
         }
-
-        val res = PServerClient.exec(cmds.joinToString(" && "), wait = true)
-        var allNonEmpty = res.isSuccess
         if (File("/sdcard").exists()) {
             for (p in paths) {
                 val f = File(p)

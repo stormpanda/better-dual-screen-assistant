@@ -1,5 +1,6 @@
 package com.stormpanda.betterdualscreenassistant.service
 
+import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -17,6 +18,8 @@ import android.os.SystemClock
 import android.util.Log
 import com.stormpanda.betterdualscreenassistant.MainActivity
 import com.stormpanda.betterdualscreenassistant.R
+import com.stormpanda.betterdualscreenassistant.automation.BroadcastIntentContract
+import com.stormpanda.betterdualscreenassistant.automation.BroadcastIntentDispatcher
 import com.stormpanda.betterdualscreenassistant.overlay.ScreenOverlayManager
 import com.stormpanda.betterdualscreenassistant.plugin.PluginRegistry
 import com.stormpanda.betterdualscreenassistant.privileged.PServerClient
@@ -112,7 +115,12 @@ class AssistantForegroundService : Service() {
     private var deferredPluginFullRefresh = false
 
     internal var isDeviceInteractiveOverride: (() -> Boolean)? = null
+    internal var isKeyguardLockedOverride: (() -> Boolean)? = null
     internal var modernParallelBroadcastQueueOverride: Boolean? = null
+    internal lateinit var broadcastIntentDispatcher: BroadcastIntentDispatcher
+        private set
+    internal var isExternalBroadcastReceiverRegistered: Boolean = false
+        private set
 
     private fun isDeviceInteractive(): Boolean {
         isDeviceInteractiveOverride?.let { return it() }
@@ -120,6 +128,44 @@ class AssistantForegroundService : Service() {
             getSystemService(PowerManager::class.java)?.isInteractive != false
         } catch (_: Throwable) {
             true
+        }
+    }
+
+    private fun isKeyguardLocked(): Boolean {
+        isKeyguardLockedOverride?.let { return it() }
+        return try {
+            getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    private val externalBroadcastReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (!::broadcastIntentDispatcher.isInitialized) return
+            broadcastIntentDispatcher.dispatch(intent)
+        }
+    }
+
+    private fun syncExternalBroadcastReceiverRegistration(enabled: Boolean) {
+        if (enabled && !isExternalBroadcastReceiverRegistered) {
+            try {
+                registerReceiver(
+                    externalBroadcastReceiver,
+                    BroadcastIntentContract.buildIntentFilter(),
+                    Context.RECEIVER_EXPORTED
+                )
+                isExternalBroadcastReceiverRegistered = true
+            } catch (t: Throwable) {
+                Log.w(TAG, "Failed to register external broadcast receiver", t)
+            }
+        } else if (!enabled && isExternalBroadcastReceiverRegistered) {
+            try {
+                unregisterReceiver(externalBroadcastReceiver)
+            } catch (_: Throwable) {
+            } finally {
+                isExternalBroadcastReceiverRegistered = false
+            }
         }
     }
 
@@ -364,6 +410,15 @@ class AssistantForegroundService : Service() {
             telemetryMonitor = telemetryMonitor,
             overviewProxyClient = overviewProxyClient
         )
+        broadcastIntentDispatcher = BroadcastIntentDispatcher(
+            BroadcastIntentDispatcher.createServiceHost(
+                context = applicationContext,
+                repository = repository,
+                overlayManager = overlayManager,
+                isDeviceInteractiveProvider = ::isDeviceInteractive,
+                isKeyguardLockedProvider = ::isKeyguardLocked
+            )
+        )
         mappingServiceClient = MappingServiceClient(applicationContext) {
             if (!overlayManager.isBottomScreenBlanked && overlayManager.isAssistantShowing) {
                 overlayManager.hideAssistantOverlay()
@@ -392,6 +447,11 @@ class AssistantForegroundService : Service() {
         serviceScope.launch {
             repository.dualScreenDisplayMode.collectLatest { mode ->
                 overlayManager.applyDisplayModeOverlays(mode)
+            }
+        }
+        serviceScope.launch {
+            repository.broadcastIntentsEnabled.collect { enabled ->
+                syncExternalBroadcastReceiverRegistration(enabled)
             }
         }
         serviceScope.launch {
@@ -648,6 +708,7 @@ class AssistantForegroundService : Service() {
             unregisterReceiver(userUnlockedReceiver)
         } catch (_: Throwable) {
         }
+        syncExternalBroadcastReceiverRegistration(false)
         overlayManager.hideAssistantOverlay(immediate = true)
         telemetryMonitor.stop()
         overviewProxyClient.unbind()

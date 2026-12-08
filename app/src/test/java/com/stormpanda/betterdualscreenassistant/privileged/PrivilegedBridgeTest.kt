@@ -383,13 +383,16 @@ class PrivilegedBridgeTest {
         assertTrue(PrivilegedBridge.captureScreenshot(context, 1))
         assertTrue(pServerCommands.any { it.contains("screencap -p -d 4630946883500138628") })
 
-        // targetMode = 2 (Both)
+        // targetMode = 2 (Both) — each screencap must run in its own short pservice command
         pServerCommands.clear()
         assertTrue(PrivilegedBridge.captureScreenshot(context, 2))
-        assertTrue(pServerCommands.any {
-            it.contains("screencap -p -d 4630946746060242051") &&
-                it.contains("screencap -p -d 4630946883500138628")
-        })
+        val screencapCmds = pServerCommands.filter { it.contains("screencap -p") }
+        assertTrue(screencapCmds.any { it.contains("screencap -p -d 4630946746060242051") })
+        assertTrue(screencapCmds.any { it.contains("screencap -p -d 4630946883500138628") })
+        assertTrue(
+            "Fallback screencap commands must not chain with && to avoid pservice buffer truncation: $screencapCmds",
+            screencapCmds.none { it.contains("&&") }
+        )
     }
 
     @Test
@@ -438,19 +441,18 @@ class PrivilegedBridgeTest {
                 }
                 cmd.contains("screencap -p") -> {
                     val pathRegex = Regex("'([^']+bdsa_sc_[^']+\\.png)'")
-                    val paths = pathRegex.findAll(cmd).map { it.groupValues[1] }.distinct().toList()
-                    val topFile = paths.first { it.endsWith("_top.png") }
-                    val bottomFile = paths.first { it.endsWith("_bottom.png") }
-                    val topBmp = Bitmap.createBitmap(20, 10, Bitmap.Config.ARGB_8888).apply {
-                        eraseColor(Color.RED)
+                    val path = pathRegex.find(cmd)!!.groupValues[1]
+                    val bmp = if (path.endsWith("_top.png")) {
+                        Bitmap.createBitmap(20, 10, Bitmap.Config.ARGB_8888).apply {
+                            eraseColor(Color.RED)
+                        }
+                    } else {
+                        Bitmap.createBitmap(12, 8, Bitmap.Config.ARGB_8888).apply {
+                            eraseColor(Color.BLUE)
+                        }
                     }
-                    val botBmp = Bitmap.createBitmap(12, 8, Bitmap.Config.ARGB_8888).apply {
-                        eraseColor(Color.BLUE)
-                    }
-                    java.io.FileOutputStream(topFile).use { topBmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
-                    java.io.FileOutputStream(bottomFile).use { botBmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
-                    topBmp.recycle()
-                    botBmp.recycle()
+                    java.io.FileOutputStream(path).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                    bmp.recycle()
                     ""
                 }
                 cmd.contains("cp ") && cmd.contains("_Both.png") -> {
@@ -471,6 +473,13 @@ class PrivilegedBridgeTest {
         assertTrue(sawCopyToBoth)
         assertEquals(20, verifiedStitchedWidth)
         assertEquals(18, verifiedStitchedHeight)
+        val fallbackCmds = pServerCommands.filter {
+            it.contains("screencap -p") || (it.contains("cp ") && it.contains("_Both.png"))
+        }
+        assertTrue(
+            "Fallback combineBoth commands must not chain with &&: $fallbackCmds",
+            fallbackCmds.none { it.contains("&&") }
+        )
         val leftoverTemps = context.cacheDir.listFiles().orEmpty().filter { it.name.startsWith("bdsa_sc_") }
         assertTrue("Expected temp files to be deleted, found: $leftoverTemps", leftoverTemps.isEmpty())
     }

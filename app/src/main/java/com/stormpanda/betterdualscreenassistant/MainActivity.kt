@@ -2,7 +2,10 @@ package com.stormpanda.betterdualscreenassistant
 
 import android.annotation.SuppressLint
 import android.app.ActivityOptions
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.ComponentName
+import com.stormpanda.betterdualscreenassistant.automation.BroadcastIntentContract
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color as AndroidColor
@@ -531,7 +534,8 @@ private enum class LauncherCategory(
     APPEARANCE(R.string.settings_cat_appearance, BdsaIcons.Palette),
     PLUGINS(R.string.settings_cat_plugins, BdsaIcons.Extension),
     UPDATES(R.string.settings_cat_updates, BdsaIcons.SystemUpdate),
-    DIAGNOSTICS(R.string.settings_cat_diagnostics, BdsaIcons.HealthAndSafety)
+    DIAGNOSTICS(R.string.settings_cat_diagnostics, BdsaIcons.HealthAndSafety),
+    BROADCAST_INTENTS(R.string.settings_cat_broadcast_intents, BdsaIcons.Hub)
 }
 
 private enum class LauncherSubPage(
@@ -606,6 +610,8 @@ private fun BetterDualScreenSettingsScreen(bridge: SettingsBridge) {
     val tempFahrenheit = snapshot.tempFahrenheit
     val screenshotTargetMode = snapshot.screenshotTargetMode
     val screenshotCombineBoth = snapshot.screenshotCombineBoth
+    val broadcastIntentsEnabled = snapshot.broadcastIntentsEnabled
+    val broadcastIntentsToastEnabled = snapshot.broadcastIntentsToastEnabled
     val promotedToManager = snapshot.promotedToManager
     val isMegingiardAvailable = snapshot.isMegingiardProviderAvailable
     val isClusterTuneInstalled = snapshot.isClusterTuneInstalled
@@ -648,6 +654,7 @@ private fun BetterDualScreenSettingsScreen(bridge: SettingsBridge) {
     val generalListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
     val appearanceListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
     val pluginsListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
+    val broadcastIntentsListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
     var previousListCategory by remember { mutableStateOf(selectedCategory) }
     LaunchedEffect(selectedCategory) {
         if (selectedCategory != previousListCategory) {
@@ -656,6 +663,7 @@ private fun BetterDualScreenSettingsScreen(bridge: SettingsBridge) {
                 LauncherCategory.GENERAL -> generalListState.scrollToItem(0)
                 LauncherCategory.APPEARANCE -> appearanceListState.scrollToItem(0)
                 LauncherCategory.PLUGINS -> pluginsListState.scrollToItem(0)
+                LauncherCategory.BROADCAST_INTENTS -> broadcastIntentsListState.scrollToItem(0)
                 else -> Unit
             }
         }
@@ -1079,6 +1087,22 @@ private fun BetterDualScreenSettingsScreen(bridge: SettingsBridge) {
                                                     )
                                                 }
                                             }
+                                        }
+
+                                        LauncherCategory.BROADCAST_INTENTS -> {
+                                            BroadcastIntentsSettingsTabContent(
+                                                title = stringResource(selectedCategory.titleRes),
+                                                listState = broadcastIntentsListState,
+                                                profile = profile,
+                                                broadcastIntentsEnabled = broadcastIntentsEnabled,
+                                                broadcastIntentsToastEnabled = broadcastIntentsToastEnabled,
+                                                onToggleBroadcastIntentsEnabled = {
+                                                    bridge.setBroadcastIntentsEnabled(it)
+                                                },
+                                                onToggleBroadcastIntentsToastEnabled = {
+                                                    bridge.setBroadcastIntentsToastEnabled(it)
+                                                }
+                                            )
                                         }
                                     }
                                 }
@@ -3760,4 +3784,238 @@ private fun DiagnosticsSettingsTabContent(
         text = stringResource(R.string.diag_font_credits_title),
         description = stringResource(R.string.diag_font_credits_desc)
     )
+}
+
+@Composable
+private fun BroadcastIntentsSettingsTabContent(
+    title: String,
+    listState: LazyListState,
+    profile: DeviceProfile,
+    broadcastIntentsEnabled: Boolean,
+    broadcastIntentsToastEnabled: Boolean,
+    onToggleBroadcastIntentsEnabled: (Boolean) -> Unit,
+    onToggleBroadcastIntentsToastEnabled: (Boolean) -> Unit
+) {
+    val context = LocalContext.current
+    val copyLabel = stringResource(R.string.settings_broadcast_action_copy)
+    val standardControllerLabel = profile.standardControllerLabel(context)
+
+    GamepadLazyDeck(title = title, listState = listState) {
+        item(key = "broadcast_info") {
+            GamepadInfoBox(
+                text = stringResource(R.string.settings_broadcast_info_title),
+                description = stringResource(R.string.settings_broadcast_info_desc),
+                icon = BdsaIcons.Security
+            )
+        }
+
+        item(key = "broadcast_master_toggle") {
+            GamepadToggleCard(
+                title = stringResource(R.string.settings_broadcast_enable_title),
+                description = stringResource(R.string.settings_broadcast_enable_desc),
+                checked = broadcastIntentsEnabled,
+                icon = BdsaIcons.Hub,
+                itemKey = "broadcast_master_toggle",
+                onCheckedChange = onToggleBroadcastIntentsEnabled,
+                modifier = Modifier.firstDeckItem()
+            )
+        }
+
+        item(key = "broadcast_toast_toggle") {
+            GamepadToggleCard(
+                title = stringResource(R.string.settings_broadcast_toast_title),
+                description = stringResource(R.string.settings_broadcast_toast_desc),
+                checked = broadcastIntentsToastEnabled,
+                icon = BdsaIcons.NotificationsActive,
+                enabled = broadcastIntentsEnabled,
+                itemKey = "broadcast_toast_toggle",
+                onCheckedChange = onToggleBroadcastIntentsToastEnabled
+            )
+        }
+
+        // 1. Capture & Recording
+        item(key = "broadcast_section_capture") {
+            GamepadSectionHeader(
+                text = stringResource(R.string.settings_broadcast_section_capture)
+            )
+        }
+
+        item(key = "broadcast_action_screenshot") {
+            GamepadActionCard(
+                title = stringResource(R.string.settings_broadcast_item_screenshot_title),
+                description = stringResource(
+                    R.string.settings_broadcast_item_screenshot_desc,
+                    BroadcastIntentContract.ACTION_SCREENSHOT
+                ),
+                icon = BdsaIcons.Screenshot,
+                actionText = copyLabel,
+                alwaysShowFullDescription = true,
+                itemKey = "broadcast_action_screenshot",
+                onClick = {
+                    copyBroadcastActionToClipboard(context, BroadcastIntentContract.ACTION_SCREENSHOT)
+                }
+            )
+        }
+
+        item(key = "broadcast_action_screen_record") {
+            GamepadActionCard(
+                title = stringResource(R.string.settings_broadcast_item_screen_record_title),
+                description = stringResource(
+                    R.string.settings_broadcast_item_screen_record_desc,
+                    BroadcastIntentContract.ACTION_SCREEN_RECORD
+                ),
+                icon = BdsaIcons.Layers,
+                actionText = copyLabel,
+                alwaysShowFullDescription = true,
+                itemKey = "broadcast_action_screen_record",
+                onClick = {
+                    copyBroadcastActionToClipboard(context, BroadcastIntentContract.ACTION_SCREEN_RECORD)
+                }
+            )
+        }
+
+        // 2. Dual-Screen Display & Focus
+        item(key = "broadcast_section_display") {
+            GamepadSectionHeader(
+                text = stringResource(R.string.settings_broadcast_section_display)
+            )
+        }
+
+        item(key = "broadcast_action_display_mode") {
+            GamepadActionCard(
+                title = stringResource(R.string.settings_broadcast_item_display_mode_title),
+                description = stringResource(
+                    R.string.settings_broadcast_item_display_mode_desc,
+                    BroadcastIntentContract.ACTION_DISPLAY_MODE
+                ),
+                icon = BdsaIcons.ViewCarousel,
+                actionText = copyLabel,
+                alwaysShowFullDescription = true,
+                itemKey = "broadcast_action_display_mode",
+                onClick = {
+                    copyBroadcastActionToClipboard(context, BroadcastIntentContract.ACTION_DISPLAY_MODE)
+                }
+            )
+        }
+
+        item(key = "broadcast_action_swap_screens") {
+            GamepadActionCard(
+                title = stringResource(R.string.settings_broadcast_item_swap_screens_title),
+                description = stringResource(
+                    R.string.settings_broadcast_item_swap_screens_desc,
+                    BroadcastIntentContract.ACTION_SWAP_SCREENS
+                ),
+                icon = BdsaIcons.Sync,
+                actionText = copyLabel,
+                alwaysShowFullDescription = true,
+                itemKey = "broadcast_action_swap_screens",
+                onClick = {
+                    copyBroadcastActionToClipboard(context, BroadcastIntentContract.ACTION_SWAP_SCREENS)
+                }
+            )
+        }
+
+        item(key = "broadcast_action_overlay") {
+            GamepadActionCard(
+                title = stringResource(R.string.settings_broadcast_item_overlay_title),
+                description = stringResource(
+                    R.string.settings_broadcast_item_overlay_desc,
+                    BroadcastIntentContract.ACTION_OVERLAY
+                ),
+                icon = BdsaIcons.Tab,
+                actionText = copyLabel,
+                alwaysShowFullDescription = true,
+                itemKey = "broadcast_action_overlay",
+                onClick = {
+                    copyBroadcastActionToClipboard(context, BroadcastIntentContract.ACTION_OVERLAY)
+                }
+            )
+        }
+
+        item(key = "broadcast_action_brightness") {
+            GamepadActionCard(
+                title = stringResource(R.string.settings_broadcast_item_brightness_title),
+                description = stringResource(
+                    R.string.settings_broadcast_item_brightness_desc,
+                    BroadcastIntentContract.ACTION_BRIGHTNESS
+                ),
+                icon = BdsaIcons.Opacity,
+                actionText = copyLabel,
+                alwaysShowFullDescription = true,
+                itemKey = "broadcast_action_brightness",
+                onClick = {
+                    copyBroadcastActionToClipboard(context, BroadcastIntentContract.ACTION_BRIGHTNESS)
+                }
+            )
+        }
+
+        // 3. Handheld Hardware & Gaming Controls
+        item(key = "broadcast_section_hardware") {
+            GamepadSectionHeader(
+                text = stringResource(R.string.settings_broadcast_section_hardware)
+            )
+        }
+
+        item(key = "broadcast_action_controller_style") {
+            GamepadActionCard(
+                title = stringResource(R.string.settings_broadcast_item_controller_style_title),
+                description = stringResource(
+                    R.string.settings_broadcast_item_controller_style_desc,
+                    BroadcastIntentContract.ACTION_CONTROLLER_STYLE,
+                    standardControllerLabel
+                ),
+                icon = BdsaIcons.DeveloperBoard,
+                actionText = copyLabel,
+                alwaysShowFullDescription = true,
+                itemKey = "broadcast_action_controller_style",
+                onClick = {
+                    copyBroadcastActionToClipboard(context, BroadcastIntentContract.ACTION_CONTROLLER_STYLE)
+                }
+            )
+        }
+
+        item(key = "broadcast_action_trigger_mode") {
+            GamepadActionCard(
+                title = stringResource(R.string.settings_broadcast_item_trigger_mode_title),
+                description = stringResource(
+                    R.string.settings_broadcast_item_trigger_mode_desc,
+                    BroadcastIntentContract.ACTION_TRIGGER_MODE
+                ),
+                icon = BdsaIcons.Speed,
+                actionText = copyLabel,
+                alwaysShowFullDescription = true,
+                itemKey = "broadcast_action_trigger_mode",
+                onClick = {
+                    copyBroadcastActionToClipboard(context, BroadcastIntentContract.ACTION_TRIGGER_MODE)
+                }
+            )
+        }
+
+        item(key = "broadcast_action_mouse_mode") {
+            GamepadActionCard(
+                title = stringResource(R.string.settings_broadcast_item_mouse_mode_title),
+                description = stringResource(
+                    R.string.settings_broadcast_item_mouse_mode_desc,
+                    BroadcastIntentContract.ACTION_MOUSE_MODE
+                ),
+                icon = BdsaIcons.Tune,
+                actionText = copyLabel,
+                alwaysShowFullDescription = true,
+                itemKey = "broadcast_action_mouse_mode",
+                onClick = {
+                    copyBroadcastActionToClipboard(context, BroadcastIntentContract.ACTION_MOUSE_MODE)
+                }
+            )
+        }
+    }
+}
+
+private fun copyBroadcastActionToClipboard(context: Context, action: String) {
+    try {
+        val clipboard = context.getSystemService(ClipboardManager::class.java)
+        clipboard?.setPrimaryClip(ClipData.newPlainText("BDSA Broadcast Action", action))
+        DialogToastManager.show(context.getString(R.string.settings_broadcast_copied_toast, action))
+    } catch (t: Throwable) {
+        Log.w("MainActivity", "Failed to copy broadcast action $action", t)
+    }
 }

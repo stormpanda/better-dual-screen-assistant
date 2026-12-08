@@ -185,6 +185,8 @@ class SystemSettingsRepository(private val context: Context) {
         const val PREF_SCREEN_RECORD_FPS = "screen_record_fps"
         const val PREF_SCREENSHOT_TARGET_MODE = "screenshot_target_mode"
         const val PREF_SCREENSHOT_COMBINE_BOTH = "screenshot_combine_both"
+        const val PREF_BROADCAST_INTENTS_ENABLED = "broadcast_intents_enabled"
+        const val PREF_BROADCAST_INTENTS_TOAST_ENABLED = "broadcast_intents_toast_enabled"
 
         const val SCREENSHOT_TARGET_ASK = -1
         const val SCREENSHOT_TARGET_TOP = 0
@@ -551,6 +553,16 @@ class SystemSettingsRepository(private val context: Context) {
     )
     val screenshotCombineBoth: StateFlow<Boolean> = _screenshotCombineBoth.asStateFlow()
 
+    private val _broadcastIntentsEnabled = MutableStateFlow(
+        prefs.getBoolean(PREF_BROADCAST_INTENTS_ENABLED, false)
+    )
+    val broadcastIntentsEnabled: StateFlow<Boolean> = _broadcastIntentsEnabled.asStateFlow()
+
+    private val _broadcastIntentsToastEnabled = MutableStateFlow(
+        prefs.getBoolean(PREF_BROADCAST_INTENTS_TOAST_ENABLED, true)
+    )
+    val broadcastIntentsToastEnabled: StateFlow<Boolean> = _broadcastIntentsToastEnabled.asStateFlow()
+
     private val _promotedToManager = MutableStateFlow(
         prefs.getBoolean(PREF_PROMOTED_TO_MANAGER, false)
     )
@@ -903,6 +915,14 @@ class SystemSettingsRepository(private val context: Context) {
             PREF_SCREENSHOT_COMBINE_BOTH -> {
                 _screenshotCombineBoth.value =
                     prefs.getBoolean(PREF_SCREENSHOT_COMBINE_BOTH, false)
+            }
+            PREF_BROADCAST_INTENTS_ENABLED -> {
+                _broadcastIntentsEnabled.value =
+                    prefs.getBoolean(PREF_BROADCAST_INTENTS_ENABLED, false)
+            }
+            PREF_BROADCAST_INTENTS_TOAST_ENABLED -> {
+                _broadcastIntentsToastEnabled.value =
+                    prefs.getBoolean(PREF_BROADCAST_INTENTS_TOAST_ENABLED, true)
             }
             PREF_PROMOTED_TO_MANAGER -> {
                 val saved = prefs.getBoolean(PREF_PROMOTED_TO_MANAGER, false)
@@ -1353,6 +1373,9 @@ class SystemSettingsRepository(private val context: Context) {
             prefs.getInt(PREF_SCREENSHOT_TARGET_MODE, SCREENSHOT_TARGET_ASK)
                 .coerceIn(SCREENSHOT_TARGET_ASK, SCREENSHOT_TARGET_BOTH)
         _screenshotCombineBoth.value = prefs.getBoolean(PREF_SCREENSHOT_COMBINE_BOTH, false)
+        _broadcastIntentsEnabled.value = prefs.getBoolean(PREF_BROADCAST_INTENTS_ENABLED, false)
+        _broadcastIntentsToastEnabled.value =
+            prefs.getBoolean(PREF_BROADCAST_INTENTS_TOAST_ENABLED, true)
         _promotedToManager.value = prefs.getBoolean(PREF_PROMOTED_TO_MANAGER, false)
         _ledBrightnessPercent.value = readLedBrightnessPercent(_ledBrightnessPercent.value)
         _wifiEnabled.value = readWifiEnabled()
@@ -2829,6 +2852,16 @@ class SystemSettingsRepository(private val context: Context) {
         _screenshotCombineBoth.value = combine
     }
 
+    fun setBroadcastIntentsEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(PREF_BROADCAST_INTENTS_ENABLED, enabled).apply()
+        _broadcastIntentsEnabled.value = enabled
+    }
+
+    fun setBroadcastIntentsToastEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(PREF_BROADCAST_INTENTS_TOAST_ENABLED, enabled).apply()
+        _broadcastIntentsToastEnabled.value = enabled
+    }
+
     fun setPromotedToManager(promoted: Boolean) {
         prefs.edit().putBoolean(PREF_PROMOTED_TO_MANAGER, promoted).apply()
         _promotedToManager.value = promoted
@@ -2931,10 +2964,13 @@ class SystemSettingsRepository(private val context: Context) {
         _chargeLimit80.value = next
     }
 
+    fun setGamepadMouseMode(enabled: Boolean) {
+        PrivilegedBridge.putSystemSettingInt(context, KEY_GAMEPAD_MOUSE_MODE, if (enabled) 1 else 0)
+        _gamepadMouseMode.value = enabled
+    }
+
     fun toggleGamepadMouseMode() {
-        val next = !_gamepadMouseMode.value
-        PrivilegedBridge.putSystemSettingInt(context, KEY_GAMEPAD_MOUSE_MODE, if (next) 1 else 0)
-        _gamepadMouseMode.value = next
+        setGamepadMouseMode(!_gamepadMouseMode.value)
     }
 
     fun toggleKeyMapper() {

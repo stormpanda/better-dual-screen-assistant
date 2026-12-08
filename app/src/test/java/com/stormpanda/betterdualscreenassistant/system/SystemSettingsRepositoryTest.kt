@@ -1293,6 +1293,40 @@ class SystemSettingsRepositoryTest {
     }
 
     @Test
+    fun `broadcastIntentsEnabled and broadcastIntentsToastEnabled defaults and persistence`() {
+        val repo = SystemSettingsRepository(context)
+        assertFalse(repo.broadcastIntentsEnabled.value)
+        assertTrue(repo.broadcastIntentsToastEnabled.value)
+
+        repo.setBroadcastIntentsEnabled(true)
+        repo.setBroadcastIntentsToastEnabled(false)
+        assertTrue(repo.broadcastIntentsEnabled.value)
+        assertFalse(repo.broadcastIntentsToastEnabled.value)
+
+        val reloaded = SystemSettingsRepository(context)
+        assertTrue(reloaded.broadcastIntentsEnabled.value)
+        assertFalse(reloaded.broadcastIntentsToastEnabled.value)
+
+        reloaded.setBroadcastIntentsEnabled(false)
+        reloaded.setBroadcastIntentsToastEnabled(true)
+        assertFalse(reloaded.broadcastIntentsEnabled.value)
+        assertTrue(reloaded.broadcastIntentsToastEnabled.value)
+
+        repo.unregister()
+        reloaded.unregister()
+    }
+
+    @Test
+    fun `setGamepadMouseMode updates state explicitly`() {
+        val repo = SystemSettingsRepository(context)
+        repo.setGamepadMouseMode(true)
+        assertTrue(repo.gamepadMouseMode.value)
+        repo.setGamepadMouseMode(false)
+        assertFalse(repo.gamepadMouseMode.value)
+        repo.unregister()
+    }
+
+    @Test
     fun `openClusterTuneProfilePicker checks install state top screen state overlay permission and launches service`() {
         val repo = SystemSettingsRepository(context)
         assertFalse(repo.isClusterTuneInstalled.value)

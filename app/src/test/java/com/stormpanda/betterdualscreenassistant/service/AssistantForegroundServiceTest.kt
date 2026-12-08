@@ -672,4 +672,38 @@ class AssistantForegroundServiceTest {
             mockOverlayManager.trimUiMemory(android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW)
         }
     }
+
+    @Test
+    fun `external broadcast receiver registration tracks broadcastIntentsEnabled and unregisters on destroy`() {
+        val syncMethod = AssistantForegroundService::class.java.getDeclaredMethod(
+            "syncExternalBroadcastReceiverRegistration",
+            Boolean::class.javaPrimitiveType
+        ).apply { isAccessible = true }
+
+        assertFalse(service.isExternalBroadcastReceiverRegistered)
+
+        syncMethod.invoke(service, false)
+        assertFalse(service.isExternalBroadcastReceiverRegistered)
+
+        syncMethod.invoke(service, true)
+        assertTrue(service.isExternalBroadcastReceiverRegistered)
+
+        val registered = shadowOf(context as android.app.Application).registeredReceivers
+        val hasScreenshotFilter = registered.any { wrapper ->
+            wrapper.intentFilter.hasAction(
+                com.stormpanda.betterdualscreenassistant.automation.BroadcastIntentContract.ACTION_SCREENSHOT
+            )
+        }
+        assertTrue(hasScreenshotFilter)
+
+        syncMethod.invoke(service, false)
+        assertFalse(service.isExternalBroadcastReceiverRegistered)
+
+        val stillRegistered = shadowOf(context as android.app.Application).registeredReceivers.any { wrapper ->
+            wrapper.intentFilter.hasAction(
+                com.stormpanda.betterdualscreenassistant.automation.BroadcastIntentContract.ACTION_SCREENSHOT
+            )
+        }
+        assertFalse(stillRegistered)
+    }
 }

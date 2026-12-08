@@ -56,6 +56,8 @@ data class SettingsSnapshot(
     val tempFahrenheit: Boolean = false,
     val screenshotTargetMode: Int = SystemSettingsRepository.SCREENSHOT_TARGET_ASK,
     val screenshotCombineBoth: Boolean = false,
+    val broadcastIntentsEnabled: Boolean = false,
+    val broadcastIntentsToastEnabled: Boolean = true,
     val promotedToManager: Boolean = false,
     val isMegingiardProviderAvailable: Boolean = false,
     val isClusterTuneInstalled: Boolean = false,
@@ -91,6 +93,8 @@ data class SettingsSnapshot(
         putBoolean(KEY_TEMP_FAHRENHEIT, tempFahrenheit)
         putInt(KEY_SCREENSHOT_TARGET_MODE, screenshotTargetMode)
         putBoolean(KEY_SCREENSHOT_COMBINE_BOTH, screenshotCombineBoth)
+        putBoolean(KEY_BROADCAST_INTENTS_ENABLED, broadcastIntentsEnabled)
+        putBoolean(KEY_BROADCAST_INTENTS_TOAST_ENABLED, broadcastIntentsToastEnabled)
         putBoolean(KEY_PROMOTED_TO_MANAGER, promotedToManager)
         putBoolean(KEY_MEGINGIARD_AVAILABLE, isMegingiardProviderAvailable)
         putBoolean(KEY_CLUSTER_TUNE_INSTALLED, isClusterTuneInstalled)
@@ -125,6 +129,8 @@ data class SettingsSnapshot(
         private const val KEY_TEMP_FAHRENHEIT = "snap_temp_fahrenheit"
         private const val KEY_SCREENSHOT_TARGET_MODE = "snap_screenshot_target"
         private const val KEY_SCREENSHOT_COMBINE_BOTH = "snap_screenshot_combine_both"
+        private const val KEY_BROADCAST_INTENTS_ENABLED = "snap_broadcast_intents_enabled"
+        private const val KEY_BROADCAST_INTENTS_TOAST_ENABLED = "snap_broadcast_intents_toast_enabled"
         private const val KEY_PROMOTED_TO_MANAGER = "snap_promoted_to_manager"
         private const val KEY_MEGINGIARD_AVAILABLE = "snap_megingiard_available"
         private const val KEY_CLUSTER_TUNE_INSTALLED = "snap_cluster_tune_installed"
@@ -209,6 +215,14 @@ data class SettingsSnapshot(
                     KEY_SCREENSHOT_COMBINE_BOTH,
                     default.screenshotCombineBoth
                 ),
+                broadcastIntentsEnabled = bundle.getBoolean(
+                    KEY_BROADCAST_INTENTS_ENABLED,
+                    default.broadcastIntentsEnabled
+                ),
+                broadcastIntentsToastEnabled = bundle.getBoolean(
+                    KEY_BROADCAST_INTENTS_TOAST_ENABLED,
+                    default.broadcastIntentsToastEnabled
+                ),
                 promotedToManager = bundle.getBoolean(
                     KEY_PROMOTED_TO_MANAGER,
                     default.promotedToManager
@@ -258,6 +272,8 @@ data class SettingsSnapshot(
             tempFahrenheit = repo.tempFahrenheit.value,
             screenshotTargetMode = repo.screenshotTargetMode.value,
             screenshotCombineBoth = repo.screenshotCombineBoth.value,
+            broadcastIntentsEnabled = repo.broadcastIntentsEnabled.value,
+            broadcastIntentsToastEnabled = repo.broadcastIntentsToastEnabled.value,
             promotedToManager = repo.promotedToManager.value,
             isMegingiardProviderAvailable = repo.isMegingiardProviderAvailable.value,
             isClusterTuneInstalled = repo.isClusterTuneInstalled.value,
@@ -295,6 +311,8 @@ data class SettingsSnapshot(
             repo.tempFahrenheit,
             repo.screenshotTargetMode,
             repo.screenshotCombineBoth,
+            repo.broadcastIntentsEnabled,
+            repo.broadcastIntentsToastEnabled,
             repo.promotedToManager,
             repo.isMegingiardProviderAvailable,
             repo.isClusterTuneInstalled,
@@ -456,6 +474,8 @@ interface SettingsBridge {
     fun setTempFahrenheit(fahrenheit: Boolean)
     fun setScreenshotTargetMode(mode: Int)
     fun setScreenshotCombineBoth(combine: Boolean)
+    fun setBroadcastIntentsEnabled(enabled: Boolean)
+    fun setBroadcastIntentsToastEnabled(enabled: Boolean)
     fun setPromotedToManager(promoted: Boolean)
 
     fun moveActiveUnifiedQuickTile(
@@ -641,6 +661,16 @@ internal class InProcessSettingsBridge(
 
     override fun setScreenshotCombineBoth(combine: Boolean) {
         repo.setScreenshotCombineBoth(combine)
+        refreshSnapshotNow()
+    }
+
+    override fun setBroadcastIntentsEnabled(enabled: Boolean) {
+        repo.setBroadcastIntentsEnabled(enabled)
+        refreshSnapshotNow()
+    }
+
+    override fun setBroadcastIntentsToastEnabled(enabled: Boolean) {
+        repo.setBroadcastIntentsToastEnabled(enabled)
         refreshSnapshotNow()
     }
 
@@ -900,6 +930,14 @@ internal class RemoteSettingsBridge(
 
     override fun setScreenshotCombineBoth(combine: Boolean) {
         callBoolMutator(SettingsBridgeProvider.METHOD_SET_SCREENSHOT_COMBINE_BOTH, combine)
+    }
+
+    override fun setBroadcastIntentsEnabled(enabled: Boolean) {
+        callBoolMutator(SettingsBridgeProvider.METHOD_SET_BROADCAST_INTENTS_ENABLED, enabled)
+    }
+
+    override fun setBroadcastIntentsToastEnabled(enabled: Boolean) {
+        callBoolMutator(SettingsBridgeProvider.METHOD_SET_BROADCAST_INTENTS_TOAST_ENABLED, enabled)
     }
 
     override fun setPromotedToManager(promoted: Boolean) {
