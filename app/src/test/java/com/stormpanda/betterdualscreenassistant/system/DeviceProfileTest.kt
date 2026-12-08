@@ -177,7 +177,43 @@ class DeviceProfileTest {
             assertTrue(profile.closeBottomTipTextRes != 0)
             assertTrue(profile.replaceStockDescActiveRes != 0)
             assertTrue(profile.replaceStockDescInactiveRes != 0)
+            assertTrue(profile.hwShortPressTitleRes != 0)
+            assertTrue(profile.hwShortPressDescRes != 0)
+            assertTrue(profile.hwLongPressTitleRes != 0)
+            assertTrue(profile.hwLongPressDescRes != 0)
         }
+        assertEquals(
+            com.stormpanda.betterdualscreenassistant.R.string.settings_hw_short_press_title_ayn,
+            ayn.hwShortPressTitleRes
+        )
+        assertEquals(
+            com.stormpanda.betterdualscreenassistant.R.string.settings_hw_short_press_desc_ayn,
+            ayn.hwShortPressDescRes
+        )
+        assertEquals(
+            com.stormpanda.betterdualscreenassistant.R.string.settings_hw_long_press_title_ayn,
+            ayn.hwLongPressTitleRes
+        )
+        assertEquals(
+            com.stormpanda.betterdualscreenassistant.R.string.settings_hw_long_press_desc_ayn,
+            ayn.hwLongPressDescRes
+        )
+        assertEquals(
+            com.stormpanda.betterdualscreenassistant.R.string.settings_hw_short_press_title_retroid,
+            retroid.hwShortPressTitleRes
+        )
+        assertEquals(
+            com.stormpanda.betterdualscreenassistant.R.string.settings_hw_short_press_desc_retroid,
+            retroid.hwShortPressDescRes
+        )
+        assertEquals(
+            com.stormpanda.betterdualscreenassistant.R.string.settings_hw_long_press_title_retroid,
+            retroid.hwLongPressTitleRes
+        )
+        assertEquals(
+            com.stormpanda.betterdualscreenassistant.R.string.settings_hw_long_press_desc_retroid,
+            retroid.hwLongPressDescRes
+        )
         assertTrue(ayn.replaceStockDescActiveRes != retroid.replaceStockDescActiveRes)
         assertTrue(ayn.replaceStockDescInactiveRes != retroid.replaceStockDescInactiveRes)
     }

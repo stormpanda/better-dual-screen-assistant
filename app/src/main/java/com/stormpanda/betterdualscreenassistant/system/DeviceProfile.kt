@@ -148,6 +148,34 @@ enum class DeviceProfile(
             RETROID_POCKET_DUO -> R.string.settings_replace_stock_desc_inactive_retroid
         }
 
+    @get:StringRes
+    val hwShortPressTitleRes: Int
+        get() = when (this) {
+            AYN_THOR -> R.string.settings_hw_short_press_title_ayn
+            RETROID_POCKET_DUO -> R.string.settings_hw_short_press_title_retroid
+        }
+
+    @get:StringRes
+    val hwShortPressDescRes: Int
+        get() = when (this) {
+            AYN_THOR -> R.string.settings_hw_short_press_desc_ayn
+            RETROID_POCKET_DUO -> R.string.settings_hw_short_press_desc_retroid
+        }
+
+    @get:StringRes
+    val hwLongPressTitleRes: Int
+        get() = when (this) {
+            AYN_THOR -> R.string.settings_hw_long_press_title_ayn
+            RETROID_POCKET_DUO -> R.string.settings_hw_long_press_title_retroid
+        }
+
+    @get:StringRes
+    val hwLongPressDescRes: Int
+        get() = when (this) {
+            AYN_THOR -> R.string.settings_hw_long_press_desc_ayn
+            RETROID_POCKET_DUO -> R.string.settings_hw_long_press_desc_retroid
+        }
+
     fun standardControllerLabel(context: Context): String = context.getString(standardControllerLabelRes)
 
     fun controllerStyleOptionLabel(context: Context): String = context.getString(controllerStyleOptionLabelRes)

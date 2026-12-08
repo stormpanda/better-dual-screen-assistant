@@ -187,6 +187,8 @@ class SystemSettingsRepository(private val context: Context) {
         const val PREF_SCREENSHOT_COMBINE_BOTH = "screenshot_combine_both"
         const val PREF_BROADCAST_INTENTS_ENABLED = "broadcast_intents_enabled"
         const val PREF_BROADCAST_INTENTS_TOAST_ENABLED = "broadcast_intents_toast_enabled"
+        const val PREF_HW_SHORT_PRESS_ENABLED = "hw_short_press_enabled"
+        const val PREF_HW_LONG_PRESS_ENABLED = "hw_long_press_enabled"
 
         const val SCREENSHOT_TARGET_ASK = -1
         const val SCREENSHOT_TARGET_TOP = 0
@@ -563,6 +565,18 @@ class SystemSettingsRepository(private val context: Context) {
     )
     val broadcastIntentsToastEnabled: StateFlow<Boolean> = _broadcastIntentsToastEnabled.asStateFlow()
 
+    private val _hardwareButtonShortPressEnabled = MutableStateFlow(
+        prefs.getBoolean(PREF_HW_SHORT_PRESS_ENABLED, true)
+    )
+    val hardwareButtonShortPressEnabled: StateFlow<Boolean> =
+        _hardwareButtonShortPressEnabled.asStateFlow()
+
+    private val _hardwareButtonLongPressEnabled = MutableStateFlow(
+        prefs.getBoolean(PREF_HW_LONG_PRESS_ENABLED, true)
+    )
+    val hardwareButtonLongPressEnabled: StateFlow<Boolean> =
+        _hardwareButtonLongPressEnabled.asStateFlow()
+
     private val _promotedToManager = MutableStateFlow(
         prefs.getBoolean(PREF_PROMOTED_TO_MANAGER, false)
     )
@@ -923,6 +937,14 @@ class SystemSettingsRepository(private val context: Context) {
             PREF_BROADCAST_INTENTS_TOAST_ENABLED -> {
                 _broadcastIntentsToastEnabled.value =
                     prefs.getBoolean(PREF_BROADCAST_INTENTS_TOAST_ENABLED, true)
+            }
+            PREF_HW_SHORT_PRESS_ENABLED -> {
+                _hardwareButtonShortPressEnabled.value =
+                    prefs.getBoolean(PREF_HW_SHORT_PRESS_ENABLED, true)
+            }
+            PREF_HW_LONG_PRESS_ENABLED -> {
+                _hardwareButtonLongPressEnabled.value =
+                    prefs.getBoolean(PREF_HW_LONG_PRESS_ENABLED, true)
             }
             PREF_PROMOTED_TO_MANAGER -> {
                 val saved = prefs.getBoolean(PREF_PROMOTED_TO_MANAGER, false)
@@ -1376,6 +1398,10 @@ class SystemSettingsRepository(private val context: Context) {
         _broadcastIntentsEnabled.value = prefs.getBoolean(PREF_BROADCAST_INTENTS_ENABLED, false)
         _broadcastIntentsToastEnabled.value =
             prefs.getBoolean(PREF_BROADCAST_INTENTS_TOAST_ENABLED, true)
+        _hardwareButtonShortPressEnabled.value =
+            prefs.getBoolean(PREF_HW_SHORT_PRESS_ENABLED, true)
+        _hardwareButtonLongPressEnabled.value =
+            prefs.getBoolean(PREF_HW_LONG_PRESS_ENABLED, true)
         _promotedToManager.value = prefs.getBoolean(PREF_PROMOTED_TO_MANAGER, false)
         _ledBrightnessPercent.value = readLedBrightnessPercent(_ledBrightnessPercent.value)
         _wifiEnabled.value = readWifiEnabled()
@@ -2860,6 +2886,16 @@ class SystemSettingsRepository(private val context: Context) {
     fun setBroadcastIntentsToastEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(PREF_BROADCAST_INTENTS_TOAST_ENABLED, enabled).apply()
         _broadcastIntentsToastEnabled.value = enabled
+    }
+
+    fun setHardwareButtonShortPressEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(PREF_HW_SHORT_PRESS_ENABLED, enabled).apply()
+        _hardwareButtonShortPressEnabled.value = enabled
+    }
+
+    fun setHardwareButtonLongPressEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(PREF_HW_LONG_PRESS_ENABLED, enabled).apply()
+        _hardwareButtonLongPressEnabled.value = enabled
     }
 
     fun setPromotedToManager(promoted: Boolean) {

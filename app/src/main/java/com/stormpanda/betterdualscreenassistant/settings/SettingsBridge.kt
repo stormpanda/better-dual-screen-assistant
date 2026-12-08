@@ -58,6 +58,8 @@ data class SettingsSnapshot(
     val screenshotCombineBoth: Boolean = false,
     val broadcastIntentsEnabled: Boolean = false,
     val broadcastIntentsToastEnabled: Boolean = true,
+    val hardwareButtonShortPressEnabled: Boolean = true,
+    val hardwareButtonLongPressEnabled: Boolean = true,
     val promotedToManager: Boolean = false,
     val isMegingiardProviderAvailable: Boolean = false,
     val isClusterTuneInstalled: Boolean = false,
@@ -95,6 +97,8 @@ data class SettingsSnapshot(
         putBoolean(KEY_SCREENSHOT_COMBINE_BOTH, screenshotCombineBoth)
         putBoolean(KEY_BROADCAST_INTENTS_ENABLED, broadcastIntentsEnabled)
         putBoolean(KEY_BROADCAST_INTENTS_TOAST_ENABLED, broadcastIntentsToastEnabled)
+        putBoolean(KEY_HW_SHORT_PRESS_ENABLED, hardwareButtonShortPressEnabled)
+        putBoolean(KEY_HW_LONG_PRESS_ENABLED, hardwareButtonLongPressEnabled)
         putBoolean(KEY_PROMOTED_TO_MANAGER, promotedToManager)
         putBoolean(KEY_MEGINGIARD_AVAILABLE, isMegingiardProviderAvailable)
         putBoolean(KEY_CLUSTER_TUNE_INSTALLED, isClusterTuneInstalled)
@@ -131,6 +135,8 @@ data class SettingsSnapshot(
         private const val KEY_SCREENSHOT_COMBINE_BOTH = "snap_screenshot_combine_both"
         private const val KEY_BROADCAST_INTENTS_ENABLED = "snap_broadcast_intents_enabled"
         private const val KEY_BROADCAST_INTENTS_TOAST_ENABLED = "snap_broadcast_intents_toast_enabled"
+        private const val KEY_HW_SHORT_PRESS_ENABLED = "snap_hw_short_press_enabled"
+        private const val KEY_HW_LONG_PRESS_ENABLED = "snap_hw_long_press_enabled"
         private const val KEY_PROMOTED_TO_MANAGER = "snap_promoted_to_manager"
         private const val KEY_MEGINGIARD_AVAILABLE = "snap_megingiard_available"
         private const val KEY_CLUSTER_TUNE_INSTALLED = "snap_cluster_tune_installed"
@@ -223,6 +229,14 @@ data class SettingsSnapshot(
                     KEY_BROADCAST_INTENTS_TOAST_ENABLED,
                     default.broadcastIntentsToastEnabled
                 ),
+                hardwareButtonShortPressEnabled = bundle.getBoolean(
+                    KEY_HW_SHORT_PRESS_ENABLED,
+                    default.hardwareButtonShortPressEnabled
+                ),
+                hardwareButtonLongPressEnabled = bundle.getBoolean(
+                    KEY_HW_LONG_PRESS_ENABLED,
+                    default.hardwareButtonLongPressEnabled
+                ),
                 promotedToManager = bundle.getBoolean(
                     KEY_PROMOTED_TO_MANAGER,
                     default.promotedToManager
@@ -274,6 +288,8 @@ data class SettingsSnapshot(
             screenshotCombineBoth = repo.screenshotCombineBoth.value,
             broadcastIntentsEnabled = repo.broadcastIntentsEnabled.value,
             broadcastIntentsToastEnabled = repo.broadcastIntentsToastEnabled.value,
+            hardwareButtonShortPressEnabled = repo.hardwareButtonShortPressEnabled.value,
+            hardwareButtonLongPressEnabled = repo.hardwareButtonLongPressEnabled.value,
             promotedToManager = repo.promotedToManager.value,
             isMegingiardProviderAvailable = repo.isMegingiardProviderAvailable.value,
             isClusterTuneInstalled = repo.isClusterTuneInstalled.value,
@@ -313,6 +329,8 @@ data class SettingsSnapshot(
             repo.screenshotCombineBoth,
             repo.broadcastIntentsEnabled,
             repo.broadcastIntentsToastEnabled,
+            repo.hardwareButtonShortPressEnabled,
+            repo.hardwareButtonLongPressEnabled,
             repo.promotedToManager,
             repo.isMegingiardProviderAvailable,
             repo.isClusterTuneInstalled,
@@ -476,6 +494,8 @@ interface SettingsBridge {
     fun setScreenshotCombineBoth(combine: Boolean)
     fun setBroadcastIntentsEnabled(enabled: Boolean)
     fun setBroadcastIntentsToastEnabled(enabled: Boolean)
+    fun setHardwareButtonShortPressEnabled(enabled: Boolean)
+    fun setHardwareButtonLongPressEnabled(enabled: Boolean)
     fun setPromotedToManager(promoted: Boolean)
 
     fun moveActiveUnifiedQuickTile(
@@ -671,6 +691,16 @@ internal class InProcessSettingsBridge(
 
     override fun setBroadcastIntentsToastEnabled(enabled: Boolean) {
         repo.setBroadcastIntentsToastEnabled(enabled)
+        refreshSnapshotNow()
+    }
+
+    override fun setHardwareButtonShortPressEnabled(enabled: Boolean) {
+        repo.setHardwareButtonShortPressEnabled(enabled)
+        refreshSnapshotNow()
+    }
+
+    override fun setHardwareButtonLongPressEnabled(enabled: Boolean) {
+        repo.setHardwareButtonLongPressEnabled(enabled)
         refreshSnapshotNow()
     }
 
@@ -938,6 +968,14 @@ internal class RemoteSettingsBridge(
 
     override fun setBroadcastIntentsToastEnabled(enabled: Boolean) {
         callBoolMutator(SettingsBridgeProvider.METHOD_SET_BROADCAST_INTENTS_TOAST_ENABLED, enabled)
+    }
+
+    override fun setHardwareButtonShortPressEnabled(enabled: Boolean) {
+        callBoolMutator(SettingsBridgeProvider.METHOD_SET_HW_SHORT_PRESS_ENABLED, enabled)
+    }
+
+    override fun setHardwareButtonLongPressEnabled(enabled: Boolean) {
+        callBoolMutator(SettingsBridgeProvider.METHOD_SET_HW_LONG_PRESS_ENABLED, enabled)
     }
 
     override fun setPromotedToManager(promoted: Boolean) {

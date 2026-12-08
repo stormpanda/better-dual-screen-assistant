@@ -62,6 +62,8 @@ class SettingsBridgeProvider : ContentProvider() {
         const val METHOD_SET_SCREENSHOT_COMBINE_BOTH = "set_screenshot_combine_both"
         const val METHOD_SET_BROADCAST_INTENTS_ENABLED = "set_broadcast_intents_enabled"
         const val METHOD_SET_BROADCAST_INTENTS_TOAST_ENABLED = "set_broadcast_intents_toast_enabled"
+        const val METHOD_SET_HW_SHORT_PRESS_ENABLED = "set_hw_short_press_enabled"
+        const val METHOD_SET_HW_LONG_PRESS_ENABLED = "set_hw_long_press_enabled"
         const val METHOD_SET_PROMOTED_TO_MANAGER = "set_promoted_to_manager"
         const val METHOD_MOVE_ACTIVE_UNIFIED_TILE = "move_active_unified_tile"
         const val METHOD_RESET_QUICK_TILES = "reset_quick_tiles"
@@ -239,6 +241,14 @@ class SettingsBridgeProvider : ContentProvider() {
             }
             METHOD_SET_BROADCAST_INTENTS_TOAST_ENABLED -> {
                 repo.setBroadcastIntentsToastEnabled(extras?.getBoolean(EXTRA_BOOL, true) ?: true)
+                SettingsSnapshot.captureFrom(repo, pluginRegistry).toBundle()
+            }
+            METHOD_SET_HW_SHORT_PRESS_ENABLED -> {
+                repo.setHardwareButtonShortPressEnabled(extras?.getBoolean(EXTRA_BOOL, true) ?: true)
+                SettingsSnapshot.captureFrom(repo, pluginRegistry).toBundle()
+            }
+            METHOD_SET_HW_LONG_PRESS_ENABLED -> {
+                repo.setHardwareButtonLongPressEnabled(extras?.getBoolean(EXTRA_BOOL, true) ?: true)
                 SettingsSnapshot.captureFrom(repo, pluginRegistry).toBundle()
             }
             METHOD_SET_PROMOTED_TO_MANAGER -> {

@@ -68,6 +68,8 @@ stateDiagram-v2
 | **Long Press (Hold)** | `key_action_down = true`, `key_isLongPress = true` | Marks the press as consumed (`longPressConsumed = true`), dismisses the Assistant Overlay if open, and **shuts off (blanks) the bottom screen** by switching to **Only Top Screen** mode (`dual_screen_display_mode = 1`). |
 | **Short Press & Release** (While Bottom Screen is Off) | `key_action_down = false` while `dual_screen_display_mode == 1` or bottom screen is blanked | **Wakes the bottom screen** immediately by restoring **Dual-screen display** mode (`dual_screen_display_mode = 0`), restoring saved bottom brightness, and re-enabling bottom touch (`sys.temp.disabled.touch = "0,0"`). Does not open the overlay on the wake press. |
 
+- **Per-Gesture Disabling (`hw_short_press_enabled`, `hw_long_press_enabled`)**: Both gestures can be independently disabled in **Settings → General** (useful when remapping via Broadcast Intents or avoiding launcher shortcut conflicts). When long press is disabled, `longPressConsumed` is still latched so releasing a held press never triggers the short-press handler. Launching Better Dual Screen Assistant on the top screen (or dispatching `ACTION_SHOW_OVERLAY` / `ACTION_SHOW_MODE` / `ACTION_SHOW_SETTINGS`) always wakes a blanked bottom screen as a lockout escape hatch.
+
 ### 2.2 Physical HOME Key Interception
 
 Through `MappingServiceClient` (`com.ro.mapping.action.MAPPING_SERVICE`), the service listens for hardware `InputId.HOME` (`109`) events:
@@ -302,6 +304,8 @@ Configures core assistant behavior and optional UI controls:
 | Setting Card | SharedPreferences Key | Default | Functional Effect |
 | :--- | :--- | :---: | :--- |
 | **Replace Stock Assistant** | `replace_stock_assistant` | `ON` | When enabled, suppresses the built-in `com.odin.dualscreen.assistant` so Better Dual Screen Assistant handles all physical AYN button presses and overlays. Turning this `OFF` immediately hides our overlay and wakes/restarts the stock assistant. |
+| **AYN Button Short Press** / **Home Button Double Press** | `hw_short_press_enabled` | `ON` | Enables or disables the physical short-press (AYN Thor) / Home double-press (Retroid Pocket Duo) gesture for toggling the overlay and waking a blanked bottom screen. Disabled while **Replace Stock Assistant** is `OFF`. |
+| **AYN Button Long Press** / **Home Button Long Press** | `hw_long_press_enabled` | `ON` | Enables or disables the physical long-press gesture for turning off the bottom screen (AYN Thor) or toggling bottom-screen power (Retroid Pocket Duo). Disabled while **Replace Stock Assistant** is `OFF`. |
 | **Accurate Game FPS Counter** | `accurate_game_fps` | `ON` | Measures real foreground game/app frame rate on the active display instead of the stock global `SurfaceFlinger` page-flip counter. |
 | **Language** | Per-app `LocaleManager` | `System Default` | Selects the app language independently of the Android system locale (`System Default`, `English`, `繁體中文 (台灣)`, `Русский`, `한국어`). |
 | **Temperature Unit** | `temp_fahrenheit` | `Celsius (°C)` | Switches the overlay CPU `TEMP` readout between **Celsius (`℃`)** and **Fahrenheit (`℉`)** (also toggleable directly by tapping the `TEMP` card in the overlay). |

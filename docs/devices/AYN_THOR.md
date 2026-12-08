@@ -163,6 +163,7 @@ The **AYN Thor** (`kalama`) is a clamshell dual-AMOLED Android gaming handheld p
 - **Initial Key Down (`key_action_down == true && !key_isLongPress`)**: No-op in `handleTccButtonEvent()` (`onTccKeyDown()`).
 - **Long Press (`key_action_down == true && key_isLongPress`)**: **Always blanks the bottom screen** (`longPressTogglesBottom = false`): hides the overlay if open, sets `longPressConsumed = true`, and sets `dual_screen_display_mode = 1`.
 - **Short Press Release (`key_action_down == false`)**: If `dual_screen_display_mode == 1` or the bottom screen is blanked, wakes the bottom screen (`setDualScreenDisplayMode(0)`); otherwise toggles the Assistant Overlay (`200ms` debounce).
+- **Per-Gesture Toggles**: Both **AYN Button Short Press** (`hw_short_press_enabled`) and **AYN Button Long Press** (`hw_long_press_enabled`) can be independently disabled in **Settings → General**. Opening BDSA on the top screen (`ACTION_SHOW_OVERLAY`) always wakes a blanked bottom screen.
 
 ### 6.3 Gamepad & Key Mapping Specifics
 

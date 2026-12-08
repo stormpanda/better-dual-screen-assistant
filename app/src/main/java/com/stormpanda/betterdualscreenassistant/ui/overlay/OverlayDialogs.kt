@@ -152,8 +152,28 @@ internal fun AssistantOverlayDialogHost(
         ActiveDialog.NONE -> Unit
 
         ActiveDialog.CLOSE_BOTTOM_TIP -> {
+            val shortPressEnabled by repository.hardwareButtonShortPressEnabled.collectAsState()
+            val longPressEnabled by repository.hardwareButtonLongPressEnabled.collectAsState()
+            val promotedToManager by repository.promotedToManager.collectAsState()
+            val appDisplayName = stringResource(
+                if (promotedToManager) R.string.app_name_manager else R.string.app_name
+            )
+            val tipBodyText = when {
+                shortPressEnabled && (!profile.longPressTogglesBottom || longPressEnabled) -> {
+                    stringResource(profile.closeBottomTipTextRes)
+                }
+                profile.longPressTogglesBottom && shortPressEnabled -> {
+                    stringResource(R.string.tip_content_text_retroid_short_only)
+                }
+                profile.longPressTogglesBottom && longPressEnabled -> {
+                    stringResource(R.string.tip_content_text_retroid_long_only)
+                }
+                else -> {
+                    stringResource(R.string.tip_content_text_hw_wake_disabled, appDisplayName)
+                }
+            }
             CloseScreenTipOverlay(
-                tipBodyText = stringResource(profile.closeBottomTipTextRes),
+                tipBodyText = tipBodyText,
                 onCancel = onDismiss,
                 onConfirm = { noMore ->
                     if (noMore) {

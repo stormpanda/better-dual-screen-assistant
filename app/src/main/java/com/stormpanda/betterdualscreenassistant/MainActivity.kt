@@ -612,6 +612,8 @@ private fun BetterDualScreenSettingsScreen(bridge: SettingsBridge) {
     val screenshotCombineBoth = snapshot.screenshotCombineBoth
     val broadcastIntentsEnabled = snapshot.broadcastIntentsEnabled
     val broadcastIntentsToastEnabled = snapshot.broadcastIntentsToastEnabled
+    val hardwareButtonShortPressEnabled = snapshot.hardwareButtonShortPressEnabled
+    val hardwareButtonLongPressEnabled = snapshot.hardwareButtonLongPressEnabled
     val promotedToManager = snapshot.promotedToManager
     val isMegingiardAvailable = snapshot.isMegingiardProviderAvailable
     val isClusterTuneInstalled = snapshot.isClusterTuneInstalled
@@ -873,6 +875,8 @@ private fun BetterDualScreenSettingsScreen(bridge: SettingsBridge) {
                                                 updateAvailable = updateAvailable,
                                                 latestReleaseInfo = latestReleaseInfo,
                                                 stockDisabled = stockDisabled,
+                                                hardwareButtonShortPressEnabled = hardwareButtonShortPressEnabled,
+                                                hardwareButtonLongPressEnabled = hardwareButtonLongPressEnabled,
                                                 showCloseBottomScreenTip = showCloseBottomScreenTip,
                                                 rememberLastTab = rememberLastTab,
                                                 rememberLastQuickTogglePage = rememberLastQuickTogglePage,
@@ -892,6 +896,12 @@ private fun BetterDualScreenSettingsScreen(bridge: SettingsBridge) {
                                                         bridge.setStockAssistantEnabled(!replaceStock)
                                                         refreshStatus()
                                                     }
+                                                },
+                                                onToggleHardwareButtonShortPress = { enabled ->
+                                                    bridge.setHardwareButtonShortPressEnabled(enabled)
+                                                },
+                                                onToggleHardwareButtonLongPress = { enabled ->
+                                                    bridge.setHardwareButtonLongPressEnabled(enabled)
                                                 },
                                                 onToggleCloseBottomScreenTip = { enabled ->
                                                     bridge.setNoMoreCloseBottomScreenTip(!enabled)
@@ -1223,6 +1233,8 @@ private fun GeneralSettingsTabContent(
     updateAvailable: Boolean,
     latestReleaseInfo: AppReleaseInfo?,
     stockDisabled: Boolean,
+    hardwareButtonShortPressEnabled: Boolean,
+    hardwareButtonLongPressEnabled: Boolean,
     showCloseBottomScreenTip: Boolean,
     rememberLastTab: Boolean,
     rememberLastQuickTogglePage: Boolean,
@@ -1237,6 +1249,8 @@ private fun GeneralSettingsTabContent(
     screenshotCombineBoth: Boolean,
     promotedToManager: Boolean,
     onToggleReplaceStock: (Boolean) -> Unit,
+    onToggleHardwareButtonShortPress: (Boolean) -> Unit,
+    onToggleHardwareButtonLongPress: (Boolean) -> Unit,
     onToggleCloseBottomScreenTip: (Boolean) -> Unit,
     onToggleRememberLastTab: (Boolean) -> Unit,
     onToggleRememberLastQuickTogglePage: (Boolean) -> Unit,
@@ -1284,6 +1298,28 @@ private fun GeneralSettingsTabContent(
                 icon = BdsaIcons.Layers,
                 onCheckedChange = onToggleReplaceStock,
                 modifier = Modifier.firstDeckItem(isFirst = !updateAvailable || latestReleaseInfo == null)
+            )
+        }
+
+        item(key = "hw_short_press") {
+            GamepadToggleCard(
+                title = stringResource(profile.hwShortPressTitleRes),
+                description = stringResource(profile.hwShortPressDescRes, appDisplayName),
+                checked = hardwareButtonShortPressEnabled,
+                icon = BdsaIcons.SettingsSuggest,
+                enabled = stockDisabled,
+                onCheckedChange = onToggleHardwareButtonShortPress
+            )
+        }
+
+        item(key = "hw_long_press") {
+            GamepadToggleCard(
+                title = stringResource(profile.hwLongPressTitleRes),
+                description = stringResource(profile.hwLongPressDescRes),
+                checked = hardwareButtonLongPressEnabled,
+                icon = BdsaIcons.SettingsSuggest,
+                enabled = stockDisabled,
+                onCheckedChange = onToggleHardwareButtonLongPress
             )
         }
 

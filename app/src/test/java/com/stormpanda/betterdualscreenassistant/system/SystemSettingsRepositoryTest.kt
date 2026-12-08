@@ -1317,6 +1317,30 @@ class SystemSettingsRepositoryTest {
     }
 
     @Test
+    fun `hardwareButtonShortPressEnabled and hardwareButtonLongPressEnabled defaults and persistence`() {
+        val repo = SystemSettingsRepository(context)
+        assertTrue(repo.hardwareButtonShortPressEnabled.value)
+        assertTrue(repo.hardwareButtonLongPressEnabled.value)
+
+        repo.setHardwareButtonShortPressEnabled(false)
+        repo.setHardwareButtonLongPressEnabled(false)
+        assertFalse(repo.hardwareButtonShortPressEnabled.value)
+        assertFalse(repo.hardwareButtonLongPressEnabled.value)
+
+        val reloaded = SystemSettingsRepository(context)
+        assertFalse(reloaded.hardwareButtonShortPressEnabled.value)
+        assertFalse(reloaded.hardwareButtonLongPressEnabled.value)
+
+        reloaded.setHardwareButtonShortPressEnabled(true)
+        reloaded.setHardwareButtonLongPressEnabled(true)
+        assertTrue(reloaded.hardwareButtonShortPressEnabled.value)
+        assertTrue(reloaded.hardwareButtonLongPressEnabled.value)
+
+        repo.unregister()
+        reloaded.unregister()
+    }
+
+    @Test
     fun `setGamepadMouseMode updates state explicitly`() {
         val repo = SystemSettingsRepository(context)
         repo.setGamepadMouseMode(true)

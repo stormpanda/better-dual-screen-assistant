@@ -62,11 +62,16 @@ class AssistantForegroundServiceTest {
     private lateinit var mockRepository: SystemSettingsRepository
     private lateinit var mockMappingClient: MappingServiceClient
     private val displayModeFlow = MutableStateFlow(0)
+    private val hwShortPressEnabledFlow = MutableStateFlow(true)
+    private val hwLongPressEnabledFlow = MutableStateFlow(true)
 
     @Before
     fun setUp() {
         DeviceProfile.testOverride = null
         DeviceProfile.resetCacheForTesting()
+        displayModeFlow.value = 0
+        hwShortPressEnabledFlow.value = true
+        hwLongPressEnabledFlow.value = true
         context = ApplicationProvider.getApplicationContext()
         PServerClient.setReplaceStockPreferred(context, true)
 
@@ -82,6 +87,8 @@ class AssistantForegroundServiceTest {
         mockMappingClient = mockk(relaxed = true)
 
         every { mockRepository.dualScreenDisplayMode } returns displayModeFlow
+        every { mockRepository.hardwareButtonShortPressEnabled } returns hwShortPressEnabledFlow
+        every { mockRepository.hardwareButtonLongPressEnabled } returns hwLongPressEnabledFlow
         every { mockOverlayManager.isBottomScreenBlanked } returns false
 
         setServiceField("overlayManager", mockOverlayManager)
@@ -177,6 +184,145 @@ class AssistantForegroundServiceTest {
         setServiceField("lastTccToggleElapsedMs", -1000L)
         service.handleTccButtonEvent(keyActionDown = false, isLongPress = false)
         verify(exactly = 2) { mockOverlayManager.toggleAssistantOverlay() }
+    }
+
+    @Test
+    fun `disabled short press ignores overlay toggle and bottom screen wake on both devices`() {
+        hwShortPressEnabledFlow.value = false
+        setServiceField("lastTccToggleElapsedMs", -1000L)
+
+        listOf(DeviceProfile.AYN_THOR, DeviceProfile.RETROID_POCKET_DUO).forEach { profile ->
+            DeviceProfile.testOverride = profile
+
+            // Dual screen mode: short press must not toggle overlay
+            displayModeFlow.value = 0
+            every { mockOverlayManager.isBottomScreenBlanked } returns false
+            service.handleTccButtonEvent(keyActionDown = true, isLongPress = false)
+            service.handleTccButtonEvent(keyActionDown = false, isLongPress = false)
+
+            // Bottom blanked: short press must not wake bottom screen
+            displayModeFlow.value = 1
+            every { mockOverlayManager.isBottomScreenBlanked } returns true
+            service.handleTccButtonEvent(keyActionDown = true, isLongPress = false)
+            service.handleTccButtonEvent(keyActionDown = false, isLongPress = false)
+        }
+
+        verify(exactly = 0) { mockOverlayManager.toggleAssistantOverlay() }
+        verify(exactly = 0) { mockOverlayManager.wakeBottomScreen() }
+    }
+
+    @Test
+    fun `disabled long press ignores blank or toggle and consumes release so short press does not fire`() {
+        hwShortPressEnabledFlow.value = true
+        hwLongPressEnabledFlow.value = false
+        setServiceField("lastTccToggleElapsedMs", -1000L)
+
+        listOf(DeviceProfile.AYN_THOR, DeviceProfile.RETROID_POCKET_DUO).forEach { profile ->
+            DeviceProfile.testOverride = profile
+            displayModeFlow.value = 0
+            every { mockOverlayManager.isBottomScreenBlanked } returns false
+
+            service.handleTccButtonEvent(keyActionDown = true, isLongPress = false)
+            service.handleTccButtonEvent(keyActionDown = true, isLongPress = true)
+            assertTrue(getBooleanField("longPressConsumed"))
+
+            service.handleTccButtonEvent(keyActionDown = false, isLongPress = false)
+            assertFalse(getBooleanField("longPressConsumed"))
+        }
+
+        verify(exactly = 0) { mockOverlayManager.hideAssistantOverlay(any()) }
+        verify(exactly = 0) { mockRepository.setDualScreenDisplayMode(any()) }
+        verify(exactly = 0) { mockOverlayManager.wakeBottomScreen() }
+        verify(exactly = 0) { mockOverlayManager.toggleAssistantOverlay() }
+    }
+
+    @Test
+    fun `Retroid with short press disabled and long press enabled still toggles bottom screen off and on`() {
+        DeviceProfile.testOverride = DeviceProfile.RETROID_POCKET_DUO
+        hwShortPressEnabledFlow.value = false
+        hwLongPressEnabledFlow.value = true
+        displayModeFlow.value = 0
+        every { mockOverlayManager.isBottomScreenBlanked } returns false
+
+        // Long press blanks bottom screen
+        service.handleTccButtonEvent(keyActionDown = true, isLongPress = true)
+        service.handleTccButtonEvent(keyActionDown = false, isLongPress = false)
+        verify(exactly = 1) { mockOverlayManager.hideAssistantOverlay(immediate = true) }
+        verify(exactly = 1) { mockRepository.setDualScreenDisplayMode(1) }
+
+        // Second long press wakes bottom screen
+        displayModeFlow.value = 1
+        every { mockOverlayManager.isBottomScreenBlanked } returns true
+        service.handleTccButtonEvent(keyActionDown = true, isLongPress = true)
+        service.handleTccButtonEvent(keyActionDown = false, isLongPress = false)
+        verify(exactly = 1) { mockOverlayManager.wakeBottomScreen() }
+    }
+
+    @Test
+    fun `both hardware gestures disabled ignores both short and long press cleanly`() {
+        hwShortPressEnabledFlow.value = false
+        hwLongPressEnabledFlow.value = false
+        setServiceField("lastTccToggleElapsedMs", -1000L)
+
+        listOf(DeviceProfile.AYN_THOR, DeviceProfile.RETROID_POCKET_DUO).forEach { profile ->
+            DeviceProfile.testOverride = profile
+            displayModeFlow.value = 0
+            every { mockOverlayManager.isBottomScreenBlanked } returns false
+
+            service.handleTccButtonEvent(keyActionDown = true, isLongPress = false)
+            service.handleTccButtonEvent(keyActionDown = false, isLongPress = false)
+
+            service.handleTccButtonEvent(keyActionDown = true, isLongPress = true)
+            service.handleTccButtonEvent(keyActionDown = false, isLongPress = false)
+        }
+
+        verify(exactly = 0) { mockOverlayManager.toggleAssistantOverlay() }
+        verify(exactly = 0) { mockOverlayManager.hideAssistantOverlay(any()) }
+        verify(exactly = 0) { mockOverlayManager.wakeBottomScreen() }
+        verify(exactly = 0) { mockRepository.setDualScreenDisplayMode(any()) }
+    }
+
+    @Test
+    fun `show overlay service actions wake blanked bottom screen as lockout escape hatch`() {
+        mockkObject(PrivilegedBridge)
+        mockkObject(PServerClient)
+        try {
+            every { PrivilegedBridge.ensureInitialized(any()) } just runs
+            every { PrivilegedBridge.setReplaceStockPreferred(any()) } just runs
+            every { PServerClient.isReplaceStockPreferred(any()) } returns false
+
+            displayModeFlow.value = 1
+            every { mockOverlayManager.isBottomScreenBlanked } returns true
+
+            service.onStartCommand(
+                Intent(context, AssistantForegroundService::class.java).apply {
+                    action = AssistantForegroundService.ACTION_SHOW_OVERLAY
+                },
+                0,
+                1
+            )
+            service.onStartCommand(
+                Intent(context, AssistantForegroundService::class.java).apply {
+                    action = AssistantForegroundService.ACTION_SHOW_MODE
+                },
+                0,
+                2
+            )
+            service.onStartCommand(
+                Intent(context, AssistantForegroundService::class.java).apply {
+                    action = AssistantForegroundService.ACTION_SHOW_SETTINGS
+                },
+                0,
+                3
+            )
+
+            verify(exactly = 3) { mockOverlayManager.wakeBottomScreen() }
+            verify(exactly = 1) { mockOverlayManager.showAssistantOverlay() }
+            verify(exactly = 1) { mockOverlayManager.showAssistantOverlay(initialTab = 0) }
+            verify(exactly = 1) { mockOverlayManager.showAssistantOverlay(initialTab = 1) }
+        } finally {
+            unmockkAll()
+        }
     }
 
     @Test

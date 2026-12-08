@@ -123,6 +123,8 @@ class SettingsBridgeTest {
             screenshotCombineBoth = true,
             broadcastIntentsEnabled = true,
             broadcastIntentsToastEnabled = false,
+            hardwareButtonShortPressEnabled = false,
+            hardwareButtonLongPressEnabled = false,
             promotedToManager = true,
             isMegingiardProviderAvailable = true,
             isClusterTuneInstalled = true,
@@ -160,6 +162,8 @@ class SettingsBridgeTest {
         bridge.setScreenshotCombineBoth(true)
         bridge.setBroadcastIntentsEnabled(true)
         bridge.setBroadcastIntentsToastEnabled(false)
+        bridge.setHardwareButtonShortPressEnabled(false)
+        bridge.setHardwareButtonLongPressEnabled(false)
         bridge.setOverlayTransparencyPercent(50)
         bridge.setOverlayCardTransparencyPercent(35)
         bridge.setOverlayBlurPercent(75)
@@ -170,6 +174,8 @@ class SettingsBridgeTest {
         assertTrue(repo.screenshotCombineBoth.value)
         assertTrue(repo.broadcastIntentsEnabled.value)
         assertFalse(repo.broadcastIntentsToastEnabled.value)
+        assertFalse(repo.hardwareButtonShortPressEnabled.value)
+        assertFalse(repo.hardwareButtonLongPressEnabled.value)
         assertEquals(50, repo.overlayTransparencyPercent.value)
         assertEquals(35, repo.overlayCardTransparencyPercent.value)
         assertEquals(75, repo.overlayBlurPercent.value)
@@ -179,6 +185,8 @@ class SettingsBridgeTest {
         assertTrue(bridge.snapshot.value.screenshotCombineBoth)
         assertTrue(bridge.snapshot.value.broadcastIntentsEnabled)
         assertFalse(bridge.snapshot.value.broadcastIntentsToastEnabled)
+        assertFalse(bridge.snapshot.value.hardwareButtonShortPressEnabled)
+        assertFalse(bridge.snapshot.value.hardwareButtonLongPressEnabled)
         assertEquals(50, bridge.snapshot.value.overlayTransparencyPercent)
         assertEquals(35, bridge.snapshot.value.overlayCardTransparencyPercent)
         assertEquals(75, bridge.snapshot.value.overlayBlurPercent)

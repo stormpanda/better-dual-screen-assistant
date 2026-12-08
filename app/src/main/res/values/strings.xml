@@ -28,6 +28,9 @@
     <string name="controller_standard_label_retro">Retro</string>
     <string name="tip_content_text">When the secondary screen is turned off, you can press the AYN key to wake up the screen.</string>
     <string name="tip_content_text_retroid">When the secondary screen is turned off, you can long press or press the Dual Screen key to wake up the screen.</string>
+    <string name="tip_content_text_retroid_short_only">When the secondary screen is turned off, you can double-press the Home button to wake up the screen.</string>
+    <string name="tip_content_text_retroid_long_only">When the secondary screen is turned off, you can long press the Home button to wake up the screen.</string>
+    <string name="tip_content_text_hw_wake_disabled">Hardware wake shortcuts are disabled. Open %1$s on the top screen or send a Broadcast Intent to wake the bottom screen.</string>
 
     <!-- Overlay Screen Control, Sliders, Telemetry & Navigation -->
     <string name="current_frame_rate_tip">CURRENT FPS</string>
@@ -272,6 +275,14 @@
     <string name="settings_replace_stock_desc_active_retroid">Stock DualScreenAssistant is suppressed; physical Dual Screen button opens %1$s</string>
     <string name="settings_replace_stock_desc_inactive_ayn">Stock DualScreenAssistant is currently active; enable to take over the physical AYN button</string>
     <string name="settings_replace_stock_desc_inactive_retroid">Stock DualScreenAssistant is currently active; enable to take over the physical Dual Screen button</string>
+    <string name="settings_hw_short_press_title_ayn">AYN Button Short Press</string>
+    <string name="settings_hw_short_press_desc_ayn">Press the physical AYN button to toggle %1$s or wake the bottom screen</string>
+    <string name="settings_hw_long_press_title_ayn">AYN Button Long Press</string>
+    <string name="settings_hw_long_press_desc_ayn">Hold the physical AYN button to turn off the bottom screen</string>
+    <string name="settings_hw_short_press_title_retroid">Home Button Double Press</string>
+    <string name="settings_hw_short_press_desc_retroid">Double-press the Home button to toggle %1$s or wake the bottom screen</string>
+    <string name="settings_hw_long_press_title_retroid">Home Button Long Press</string>
+    <string name="settings_hw_long_press_desc_retroid">Hold the Home button to toggle the bottom screen off and on</string>
     <string name="settings_accurate_game_fps_title">Accurate Game FPS Counter</string>
     <string name="settings_accurate_game_fps_desc">Measure real foreground game/app frame rate on the active display instead of the stock global SurfaceFlinger page-flip counter</string>
     <string name="settings_cpu_max_speed_mode_title">CPU Max Speed Mode</string>

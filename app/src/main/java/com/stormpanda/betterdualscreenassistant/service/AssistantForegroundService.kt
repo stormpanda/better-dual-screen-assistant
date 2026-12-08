@@ -556,9 +556,18 @@ class AssistantForegroundService : Service() {
         enforceStockTakeoverIfPreferred()
         when (intent?.action) {
             ACTION_TOGGLE_OVERLAY -> overlayManager.toggleAssistantOverlay()
-            ACTION_SHOW_OVERLAY -> overlayManager.showAssistantOverlay()
-            ACTION_SHOW_MODE -> overlayManager.showAssistantOverlay(initialTab = 0)
-            ACTION_SHOW_SETTINGS -> overlayManager.showAssistantOverlay(initialTab = 1)
+            ACTION_SHOW_OVERLAY -> {
+                wakeBottomScreenIfBlanked()
+                overlayManager.showAssistantOverlay()
+            }
+            ACTION_SHOW_MODE -> {
+                wakeBottomScreenIfBlanked()
+                overlayManager.showAssistantOverlay(initialTab = 0)
+            }
+            ACTION_SHOW_SETTINGS -> {
+                wakeBottomScreenIfBlanked()
+                overlayManager.showAssistantOverlay(initialTab = 1)
+            }
             ACTION_HIDE_OVERLAY -> overlayManager.hideAssistantOverlay()
             ACTION_STOP_RECORDING -> overlayManager.performStopScreenRecordingWithToast("notification")
             ACTION_TCC_KEY -> {
@@ -607,14 +616,22 @@ class AssistantForegroundService : Service() {
         }
     }
 
+    private fun wakeBottomScreenIfBlanked() {
+        if (overlayManager.isBottomScreenBlanked || repository.dualScreenDisplayMode.value == 1) {
+            overlayManager.wakeBottomScreen()
+        }
+    }
+
     /**
      * Replicates `TccKeyReceiver.java` and `TccServices.java` (`a()`, `b()`, `c()`):
      * - `keyActionDown == true && !isLongPress` (`b()`): Initial button press down -> no-op.
      * - `keyActionDown == true && isLongPress` (`c()`): Long-press threshold reached while holding ->
-     *   sets `longPressConsumed = true` (`f6460m`), hides overlay if open, and switches to Mode 1
-     *   (blanks/turns off the bottom screen).
+     *   always sets `longPressConsumed = true` (`f6460m`) so the subsequent release cannot leak into
+     *   short-press handling, and when `hardwareButtonLongPressEnabled` is true hides overlay if open
+     *   and blanks (AYN Thor) or toggles (Retroid Pocket Duo) the bottom screen.
      * - `keyActionDown == false` (`a()`): Button released ->
      *   - If `longPressConsumed == true`, resets flag and returns without waking or toggling.
+     *   - If `!hardwareButtonShortPressEnabled`, ignores the event completely.
      *   - If bottom screen is blanked (`Mode 1`), wakes it back into Dual-Screen (`Mode 0`).
      *   - Otherwise toggles the assistant overlay (with 200ms debounce `f6451w`).
      */
@@ -633,9 +650,15 @@ class AssistantForegroundService : Service() {
 
         if (keyActionDown) {
             if (isLongPress) {
+                // Always mark long-press consumed so releasing a disabled long-press cannot
+                // accidentally trigger the short-press handler on key-up.
+                longPressConsumed = true
+                if (!repository.hardwareButtonLongPressEnabled.value) {
+                    Log.d(TAG, "Ignoring TCC long press because hardwareButtonLongPressEnabled is false")
+                    return
+                }
                 // Replicates TccServices.c(): Long-press turns off the bottom screen on AYN Thor,
                 // and toggles the bottom screen (wake <-> blank) on Retroid Pocket Duo.
-                longPressConsumed = true
                 val profile = com.stormpanda.betterdualscreenassistant.system.DeviceProfile.current(
                     applicationContext
                 )
@@ -655,6 +678,11 @@ class AssistantForegroundService : Service() {
         // Key UP (keyActionDown == false) -> Replicates TccServices.a()
         if (longPressConsumed) {
             longPressConsumed = false
+            return
+        }
+
+        if (!repository.hardwareButtonShortPressEnabled.value) {
+            Log.d(TAG, "Ignoring TCC short press because hardwareButtonShortPressEnabled is false")
             return
         }
 

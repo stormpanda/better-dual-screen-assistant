@@ -12,6 +12,7 @@ Broadcast Intents are **disabled by default**.
 2. Enable **Enable Broadcast Intents**.
 3. *(Optional)* Toggle **Show Toast Feedback** (enabled by default) to control confirmation toasts for display and hardware actions.
 4. Tap any action card in the reference list to copy its exact action string to the clipboard.
+5. *(Optional)* If you prefer to trigger the overlay or bottom-screen blanking exclusively from your own mapped buttons, you can disable the default physical short-press / double-press or long-press gestures in **Settings → General**.
 
 > **Security & Privacy Model**
 > - **Zero Surface When Off**: BDSA does not declare a manifest `<receiver>` for these actions. `AssistantForegroundService` registers the receiver dynamically **only** while **Enable Broadcast Intents** is turned on, and unregisters it immediately when turned off.
