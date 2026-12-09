@@ -608,6 +608,38 @@ class SystemSettingsRepositoryTest {
     }
 
     @Test
+    fun `volume drag deduplicates unchanged integer steps and commits on release`() {
+        val repo = SystemSettingsRepository(context)
+        val audioManager = context.getSystemService(android.media.AudioManager::class.java)!!
+
+        // 50%, 51%, 52% all round to step 8/15 (8/15 = 53.3%, 7.5..8.4 -> 8)
+        repo.setPrimaryVolumePercent(50, temporary = true)
+        assertEquals(50, repo.primaryVolumePercent.value)
+        assertEquals(8, audioManager.getStreamVolume(android.media.AudioManager.STREAM_MUSIC))
+
+        // Externally perturb stream volume; dragging within the same mapped step (51%, 52%)
+        // should be deduplicated against lastAppliedPrimaryStep and not rewrite AudioManager.
+        audioManager.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, 3, 0)
+        repo.setPrimaryVolumePercent(51, temporary = true)
+        repo.setPrimaryVolumePercent(52, temporary = true)
+        assertEquals(52, repo.primaryVolumePercent.value)
+        assertEquals(3, audioManager.getStreamVolume(android.media.AudioManager.STREAM_MUSIC))
+
+        // Crossing into step 9/15 (60%) applies immediately during drag
+        repo.setPrimaryVolumePercent(60, temporary = true)
+        assertEquals(60, repo.primaryVolumePercent.value)
+        assertEquals(9, audioManager.getStreamVolume(android.media.AudioManager.STREAM_MUSIC))
+
+        // Releasing secondary drag updates state cleanly
+        repo.setSecondaryVolumePercent(50, temporary = true)
+        repo.setSecondaryVolumePercent(51, temporary = true)
+        repo.setSecondaryVolumePercent(60, temporary = false)
+        assertEquals(60, repo.secondaryVolumePercent.value)
+
+        repo.unregister()
+    }
+
+    @Test
     fun `quick tile ordering moving and minimum-1-enabled invariant work properly`() {
         val repo = SystemSettingsRepository(context)
 

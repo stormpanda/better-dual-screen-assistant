@@ -243,6 +243,7 @@ class SystemSettingsRepository(private val context: Context) {
         get() = DeviceProfile.current(context).bottomDisplayId
     private val themeSyncExecutor = newExpiringSingleThreadExecutor("BDSA-ThemeSync")
     private val castStateExecutor = newExpiringSingleThreadExecutor("BDSA-CastState")
+    private val volumeWriteExecutor = newExpiringSingleThreadExecutor("BDSA-VolumeWrite")
 
     private fun newExpiringSingleThreadExecutor(threadName: String): ThreadPoolExecutor =
         ThreadPoolExecutor(
@@ -273,6 +274,33 @@ class SystemSettingsRepository(private val context: Context) {
 
     @Volatile
     private var lastSelfBrightnessChangeElapsedMs: Long = 0L
+
+    @Volatile
+    private var isSelfDraggingVolume: Boolean = false
+
+    @Volatile
+    private var lastSelfVolumeChangeElapsedMs: Long = 0L
+
+    private var cachedPrimaryMinVol: Int = -1
+    private var cachedPrimaryMaxVol: Int = -1
+
+    @Volatile
+    private var lastAppliedPrimaryStep: Int = -1
+
+    @Volatile
+    private var lastRequestedSecondaryStep: Int = -1
+
+    private val secondaryVolumeWriteLock = Any()
+    private var pendingSecondaryVolumeStep: Int = -1
+    private var secondaryVolumeWriteScheduled: Boolean = false
+    private var debouncedSecondaryStepTarget: Int = -1
+    private val debouncedSecondaryVolumeWriteRunnable = Runnable {
+        val target = debouncedSecondaryStepTarget
+        if (target >= 0) {
+            debouncedSecondaryStepTarget = -1
+            enqueueSecondaryVolumeStepWrite(target)
+        }
+    }
 
     @Volatile
     private var isTransitioningDisplayMode: Boolean = false
@@ -319,6 +347,44 @@ class SystemSettingsRepository(private val context: Context) {
         if (isSelfDraggingBrightness) return true
         val elapsed = SystemClock.elapsedRealtime() - lastSelfBrightnessChangeElapsedMs
         return elapsed in 0L..250L
+    }
+
+    private fun isInSelfVolumeGraceWindow(): Boolean {
+        if (isSelfDraggingVolume) return true
+        val elapsed = SystemClock.elapsedRealtime() - lastSelfVolumeChangeElapsedMs
+        return elapsed in 0L..1500L
+    }
+
+    private fun enqueueSecondaryVolumeStepWrite(targetStep: Int) {
+        val shouldSubmit: Boolean
+        synchronized(secondaryVolumeWriteLock) {
+            pendingSecondaryVolumeStep = targetStep
+            if (secondaryVolumeWriteScheduled) {
+                shouldSubmit = false
+            } else {
+                secondaryVolumeWriteScheduled = true
+                shouldSubmit = true
+            }
+        }
+        if (!shouldSubmit) return
+        volumeWriteExecutor.execute {
+            while (true) {
+                val stepToWrite = synchronized(secondaryVolumeWriteLock) {
+                    val next = pendingSecondaryVolumeStep
+                    if (next < 0) {
+                        secondaryVolumeWriteScheduled = false
+                        return@execute
+                    }
+                    pendingSecondaryVolumeStep = -1
+                    next
+                }
+                PrivilegedBridge.putSystemSettingInt(
+                    context,
+                    KEY_SECONDARY_SCREEN_VOLUME_LEVEL,
+                    stepToWrite
+                )
+            }
+        }
     }
 
     private val osThemeDeferLock = Any()
@@ -750,6 +816,22 @@ class SystemSettingsRepository(private val context: Context) {
                 }
                 return
             }
+            if (lastSegment == KEY_SECONDARY_SCREEN_VOLUME_LEVEL ||
+                lastSegment == KEY_SECONDARY_SCREEN_VOLUME_HEADPHONES
+            ) {
+                if (!isInSelfVolumeGraceWindow()) {
+                    val updated = readSecondaryVolumePercent(_secondaryVolumePercent.value)
+                    if (updated != _secondaryVolumePercent.value) {
+                        _secondaryVolumePercent.value = updated
+                        _secondaryVolumeBeforeMute.value = null
+                        _dualVolumeBeforeMute.value = null
+                        _isDualVolumeActive.value = false
+                        lastRequestedSecondaryStep = -1
+                        prefs.edit().putBoolean(PREF_DUAL_VOLUME_ACTIVE, false).apply()
+                    }
+                }
+                return
+            }
             val refreshBrightness = uri == null || lastSegment == KEY_DUAL_SCREEN_BRIGHTNESS_LEVEL
             refreshAll(
                 refreshDisplayBrightness = refreshBrightness && !isInSelfBrightnessGraceWindow(),
@@ -1003,6 +1085,7 @@ class SystemSettingsRepository(private val context: Context) {
                     val updated = readPrimaryVolumePercent(_primaryVolumePercent.value)
                     if (updated != _primaryVolumePercent.value) {
                         _primaryVolumePercent.value = updated
+                        lastAppliedPrimaryStep = -1
                         _primaryVolumeBeforeMute.value = null
                         _dualVolumeBeforeMute.value = null
                         _isDualVolumeActive.value = false
@@ -1267,6 +1350,7 @@ class SystemSettingsRepository(private val context: Context) {
         mainHandler.removeCallbacks(debouncedOsThemeSyncRunnable)
         mainHandler.removeCallbacks(osThemeIntegrityCheckRunnable)
         mainHandler.removeCallbacks(debouncedRefreshRateWriteRunnable)
+        mainHandler.removeCallbacks(debouncedSecondaryVolumeWriteRunnable)
         mainHandler.removeCallbacks(floatingIconEarlyResyncRunnable)
         mainHandler.removeCallbacks(floatingIconLateResyncRunnable)
         mainHandler.removeCallbacks(castRefreshRunnable)
@@ -1473,6 +1557,8 @@ class SystemSettingsRepository(private val context: Context) {
         _dualVolumePercent.value = readDualVolumePercent()
         _primaryVolumePercent.value = readPrimaryVolumePercent(_primaryVolumePercent.value)
         _secondaryVolumePercent.value = readSecondaryVolumePercent(_secondaryVolumePercent.value)
+        lastAppliedPrimaryStep = -1
+        lastRequestedSecondaryStep = -1
         if (_primaryVolumePercent.value > 0) {
             _primaryVolumeBeforeMute.value = null
         }
@@ -2876,82 +2962,130 @@ class SystemSettingsRepository(private val context: Context) {
         }
     }
 
-    fun setDualVolumePercent(percent: Int) {
+    fun setDualVolumePercent(percent: Int, temporary: Boolean = false) {
         _dualVolumeBeforeMute.value = null
         _primaryVolumeBeforeMute.value = null
         _secondaryVolumeBeforeMute.value = null
-        applyDualVolumePercent(percent)
+        applyDualVolumePercent(percent, temporary)
     }
 
-    private fun applyDualVolumePercent(percent: Int) {
+    private fun applyDualVolumePercent(percent: Int, temporary: Boolean = false) {
+        isSelfDraggingVolume = temporary
+        lastSelfVolumeChangeElapsedMs = SystemClock.elapsedRealtime()
         val p = percent.coerceIn(0, 100)
         _isDualVolumeActive.value = true
         _dualVolumePercent.value = p
-        prefs.edit()
-            .putInt(PREF_DUAL_VOLUME_PERCENT, p)
-            .putBoolean(PREF_DUAL_VOLUME_ACTIVE, true)
-            .apply()
-        applyPrimaryVolumePercent(p)
-        applySecondaryVolumePercent(p)
+        if (!temporary) {
+            prefs.edit()
+                .putInt(PREF_DUAL_VOLUME_PERCENT, p)
+                .putBoolean(PREF_DUAL_VOLUME_ACTIVE, true)
+                .apply()
+        }
+        applyPrimaryVolumePercent(p, temporary)
+        applySecondaryVolumePercent(p, temporary)
     }
 
-    fun setPrimaryVolumePercent(percent: Int) {
+    fun setPrimaryVolumePercent(percent: Int, temporary: Boolean = false) {
+        isSelfDraggingVolume = temporary
+        lastSelfVolumeChangeElapsedMs = SystemClock.elapsedRealtime()
         _primaryVolumeBeforeMute.value = null
         _dualVolumeBeforeMute.value = null
         _isDualVolumeActive.value = false
-        prefs.edit().putBoolean(PREF_DUAL_VOLUME_ACTIVE, false).apply()
-        applyPrimaryVolumePercent(percent)
+        if (!temporary) {
+            prefs.edit().putBoolean(PREF_DUAL_VOLUME_ACTIVE, false).apply()
+        }
+        applyPrimaryVolumePercent(percent, temporary)
     }
 
-    private fun applyPrimaryVolumePercent(percent: Int) {
+    private fun applyPrimaryVolumePercent(percent: Int, temporary: Boolean = false) {
         val p = percent.coerceIn(0, 100)
         _primaryVolumePercent.value = p
-        val maxVol = audioManager?.getStreamMaxVolume(AudioManager.STREAM_MUSIC) ?: 15
-        val minVol = audioManager?.getStreamMinVolume(AudioManager.STREAM_MUSIC) ?: 0
-        val target = ((p / 100f) * (maxVol - minVol) + minVol).roundToInt()
-        audioManager?.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
+        val am = audioManager ?: return
+        val maxVol = cachedPrimaryMaxVol.takeIf { it > 0 }
+            ?: am.getStreamMaxVolume(AudioManager.STREAM_MUSIC).also { cachedPrimaryMaxVol = it }
+        val minVol = cachedPrimaryMinVol.takeIf { it >= 0 }
+            ?: am.getStreamMinVolume(AudioManager.STREAM_MUSIC).also { cachedPrimaryMinVol = it }
+        val target = ((p / 100f) * (maxVol - minVol) + minVol).roundToInt().coerceIn(minVol, maxVol)
+        val curStep = if (temporary && lastAppliedPrimaryStep >= 0) {
+            lastAppliedPrimaryStep
+        } else {
+            am.getStreamVolume(AudioManager.STREAM_MUSIC)
+        }
+        if (target == curStep) {
+            lastAppliedPrimaryStep = target
+            return
+        }
+        lastAppliedPrimaryStep = target
+        am.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
     }
 
-    fun setSecondaryVolumePercent(percent: Int) {
+    fun setSecondaryVolumePercent(percent: Int, temporary: Boolean = false) {
+        isSelfDraggingVolume = temporary
+        lastSelfVolumeChangeElapsedMs = SystemClock.elapsedRealtime()
         _secondaryVolumeBeforeMute.value = null
         _dualVolumeBeforeMute.value = null
         _isDualVolumeActive.value = false
-        prefs.edit().putBoolean(PREF_DUAL_VOLUME_ACTIVE, false).apply()
-        applySecondaryVolumePercent(percent)
+        if (!temporary) {
+            prefs.edit().putBoolean(PREF_DUAL_VOLUME_ACTIVE, false).apply()
+        }
+        applySecondaryVolumePercent(percent, temporary)
     }
 
-    private fun applySecondaryVolumePercent(percent: Int) {
+    private fun applySecondaryVolumePercent(percent: Int, temporary: Boolean = false) {
         val p = percent.coerceIn(0, 100)
         _secondaryVolumePercent.value = p
         val target = ((p / 100f) * 15f).roundToInt().coerceIn(0, 15)
-        PrivilegedBridge.putSystemSettingInt(context, KEY_SECONDARY_SCREEN_VOLUME_LEVEL, target)
+        if (temporary) {
+            if (target == lastRequestedSecondaryStep) {
+                return
+            }
+            lastRequestedSecondaryStep = target
+            debouncedSecondaryStepTarget = target
+            mainHandler.removeCallbacks(debouncedSecondaryVolumeWriteRunnable)
+            mainHandler.postDelayed(debouncedSecondaryVolumeWriteRunnable, 120L)
+        } else {
+            mainHandler.removeCallbacks(debouncedSecondaryVolumeWriteRunnable)
+            debouncedSecondaryStepTarget = -1
+            val hasPending = synchronized(secondaryVolumeWriteLock) { pendingSecondaryVolumeStep >= 0 }
+            if (target != lastRequestedSecondaryStep ||
+                hasPending ||
+                getInt(KEY_SECONDARY_SCREEN_VOLUME_LEVEL, -1) != target
+            ) {
+                lastRequestedSecondaryStep = target
+                enqueueSecondaryVolumeStepWrite(target)
+            }
+        }
     }
 
     fun togglePrimaryVolumeMute() {
         val current = _primaryVolumePercent.value
         if (current > 0) {
+            isSelfDraggingVolume = false
+            lastSelfVolumeChangeElapsedMs = SystemClock.elapsedRealtime()
             _primaryVolumeBeforeMute.value = current
             _dualVolumeBeforeMute.value = null
             _isDualVolumeActive.value = false
             prefs.edit().putBoolean(PREF_DUAL_VOLUME_ACTIVE, false).apply()
-            applyPrimaryVolumePercent(0)
+            applyPrimaryVolumePercent(0, temporary = false)
         } else {
             val restore = _primaryVolumeBeforeMute.value ?: DEFAULT_UNMUTE_VOLUME_PERCENT
-            setPrimaryVolumePercent(restore)
+            setPrimaryVolumePercent(restore, temporary = false)
         }
     }
 
     fun toggleSecondaryVolumeMute() {
         val current = _secondaryVolumePercent.value
         if (current > 0) {
+            isSelfDraggingVolume = false
+            lastSelfVolumeChangeElapsedMs = SystemClock.elapsedRealtime()
             _secondaryVolumeBeforeMute.value = current
             _dualVolumeBeforeMute.value = null
             _isDualVolumeActive.value = false
             prefs.edit().putBoolean(PREF_DUAL_VOLUME_ACTIVE, false).apply()
-            applySecondaryVolumePercent(0)
+            applySecondaryVolumePercent(0, temporary = false)
         } else {
             val restore = _secondaryVolumeBeforeMute.value ?: DEFAULT_UNMUTE_VOLUME_PERCENT
-            setSecondaryVolumePercent(restore)
+            setSecondaryVolumePercent(restore, temporary = false)
         }
     }
 

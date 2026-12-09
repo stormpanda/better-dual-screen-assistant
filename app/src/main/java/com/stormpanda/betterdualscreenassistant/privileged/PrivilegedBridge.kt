@@ -41,6 +41,8 @@ object PrivilegedBridge {
     private val isWorkerSpawning = AtomicBoolean(false)
     private val spawnGeneration = AtomicLong(0L)
     private val clientToken = Binder()
+    private val restrictedSystemSettingKeys =
+        java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
     @Volatile
     private var cachedAppContext: Context? = null
@@ -1125,16 +1127,16 @@ object PrivilegedBridge {
     }
 
     fun putSystemSettingInt(context: Context, key: String, value: Int) {
-        try {
-            if (android.provider.Settings.System.putInt(context.contentResolver, key, value)) {
-                return
+        if (key !in restrictedSystemSettingKeys) {
+            try {
+                if (android.provider.Settings.System.putInt(context.contentResolver, key, value)) {
+                    return
+                }
+            } catch (t: Throwable) {
+                if (t is IllegalArgumentException || t is SecurityException) {
+                    restrictedSystemSettingKeys.add(key)
+                }
             }
-        } catch (_: Throwable) {
-        }
-        if (NativeHelperClient.isConnected() &&
-            NativeHelperClient.putSystemSetting("system", key, value.toString())
-        ) {
-            return
         }
         val binder = helperBinder
         if (binder != null && binder.isBinderAlive) {
@@ -1154,20 +1156,25 @@ object PrivilegedBridge {
                 reply.recycle()
             }
         }
-        PServerClient.exec("settings put system ${PServerClient.shellQuote(key)} $value", wait = true)
-    }
-
-    fun putSystemSettingFloat(context: Context, key: String, value: Float) {
-        try {
-            if (android.provider.Settings.System.putFloat(context.contentResolver, key, value)) {
-                return
-            }
-        } catch (_: Throwable) {
-        }
         if (NativeHelperClient.isConnected() &&
             NativeHelperClient.putSystemSetting("system", key, value.toString())
         ) {
             return
+        }
+        PServerClient.exec("settings put system ${PServerClient.shellQuote(key)} $value", wait = true)
+    }
+
+    fun putSystemSettingFloat(context: Context, key: String, value: Float) {
+        if (key !in restrictedSystemSettingKeys) {
+            try {
+                if (android.provider.Settings.System.putFloat(context.contentResolver, key, value)) {
+                    return
+                }
+            } catch (t: Throwable) {
+                if (t is IllegalArgumentException || t is SecurityException) {
+                    restrictedSystemSettingKeys.add(key)
+                }
+            }
         }
         val binder = helperBinder
         if (binder != null && binder.isBinderAlive) {
@@ -1187,20 +1194,25 @@ object PrivilegedBridge {
                 reply.recycle()
             }
         }
+        if (NativeHelperClient.isConnected() &&
+            NativeHelperClient.putSystemSetting("system", key, value.toString())
+        ) {
+            return
+        }
         PServerClient.exec("settings put system ${PServerClient.shellQuote(key)} $value", wait = true)
     }
 
     fun putSystemSettingString(context: Context, key: String, value: String) {
-        try {
-            if (android.provider.Settings.System.putString(context.contentResolver, key, value)) {
-                return
+        if (key !in restrictedSystemSettingKeys) {
+            try {
+                if (android.provider.Settings.System.putString(context.contentResolver, key, value)) {
+                    return
+                }
+            } catch (t: Throwable) {
+                if (t is IllegalArgumentException || t is SecurityException) {
+                    restrictedSystemSettingKeys.add(key)
+                }
             }
-        } catch (_: Throwable) {
-        }
-        if (NativeHelperClient.isConnected() &&
-            NativeHelperClient.putSystemSetting("system", key, value)
-        ) {
-            return
         }
         val binder = helperBinder
         if (binder != null && binder.isBinderAlive) {
@@ -1219,6 +1231,11 @@ object PrivilegedBridge {
                 data.recycle()
                 reply.recycle()
             }
+        }
+        if (NativeHelperClient.isConnected() &&
+            NativeHelperClient.putSystemSetting("system", key, value)
+        ) {
+            return
         }
         PServerClient.exec(
             "settings put system ${PServerClient.shellQuote(key)} ${PServerClient.shellQuote(value)}",
