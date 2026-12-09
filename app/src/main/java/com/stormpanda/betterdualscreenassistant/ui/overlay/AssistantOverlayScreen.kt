@@ -585,6 +585,8 @@ private fun ScreenControlTab(
                         kind = SliderKind.VOLUME,
                         onProgressChange = { pct, _ -> repository.setDualVolumePercent(pct) },
                         isFillDimmed = !isDualVolumeActive,
+                        isMuted = dualVolume == 0 || (primaryVolume == 0 && secondaryVolume == 0),
+                        onToggleMute = { repository.toggleDualVolumeMute() },
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(volumeSliderHeight)
@@ -594,6 +596,8 @@ private fun ScreenControlTab(
                         progress = primaryVolume,
                         kind = SliderKind.VOLUME,
                         onProgressChange = { pct, _ -> repository.setPrimaryVolumePercent(pct) },
+                        isMuted = primaryVolume == 0,
+                        onToggleMute = { repository.togglePrimaryVolumeMute() },
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(volumeSliderHeight)
@@ -603,6 +607,8 @@ private fun ScreenControlTab(
                         progress = secondaryVolume,
                         kind = SliderKind.VOLUME,
                         onProgressChange = { pct, _ -> repository.setSecondaryVolumePercent(pct) },
+                        isMuted = secondaryVolume == 0,
+                        onToggleMute = { repository.toggleSecondaryVolumeMute() },
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(volumeSliderHeight)

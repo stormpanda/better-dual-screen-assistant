@@ -430,6 +430,93 @@ class SystemSettingsRepositoryTest {
     }
 
     @Test
+    fun `volume mute toggles save restore fallback and clear on manual adjustment`() {
+        val repo = SystemSettingsRepository(context)
+
+        // Start from linked dual volume at 75%
+        repo.setDualVolumePercent(75)
+        assertTrue(repo.isDualVolumeActive.value)
+        assertEquals(75, repo.primaryVolumePercent.value)
+        assertEquals(75, repo.secondaryVolumePercent.value)
+
+        // 1. Primary mute -> 0, unlinks dual; second toggle restores 75%
+        repo.togglePrimaryVolumeMute()
+        assertFalse(repo.isDualVolumeActive.value)
+        assertEquals(0, repo.primaryVolumePercent.value)
+        assertEquals(75, repo.secondaryVolumePercent.value)
+
+        repo.togglePrimaryVolumeMute()
+        assertFalse(repo.isDualVolumeActive.value)
+        assertEquals(75, repo.primaryVolumePercent.value)
+
+        // 2. Secondary mute -> 0, second toggle restores exact previous level
+        repo.setSecondaryVolumePercent(40)
+        repo.toggleSecondaryVolumeMute()
+        assertFalse(repo.isDualVolumeActive.value)
+        assertEquals(0, repo.secondaryVolumePercent.value)
+
+        repo.toggleSecondaryVolumeMute()
+        assertEquals(40, repo.secondaryVolumePercent.value)
+
+        // 3. Manual change to 0 clears saved pre-mute level -> unmute restores default 50%
+        repo.togglePrimaryVolumeMute()
+        assertEquals(0, repo.primaryVolumePercent.value)
+        repo.setPrimaryVolumePercent(0)
+        repo.togglePrimaryVolumeMute()
+        assertEquals(SystemSettingsRepository.DEFAULT_UNMUTE_VOLUME_PERCENT, repo.primaryVolumePercent.value)
+
+        // 4. Manual raise while muted clears saved pre-mute level
+        repo.setSecondaryVolumePercent(80)
+        repo.toggleSecondaryVolumeMute()
+        assertEquals(0, repo.secondaryVolumePercent.value)
+        repo.setSecondaryVolumePercent(30)
+        assertEquals(30, repo.secondaryVolumePercent.value)
+        repo.setSecondaryVolumePercent(0)
+        repo.toggleSecondaryVolumeMute()
+        assertEquals(SystemSettingsRepository.DEFAULT_UNMUTE_VOLUME_PERCENT, repo.secondaryVolumePercent.value)
+
+        // 5. Dual mute silences both screens and preserves per-screen saved levels
+        repo.setDualVolumePercent(65)
+        repo.setPrimaryVolumePercent(85)
+        repo.setSecondaryVolumePercent(35)
+        repo.toggleDualVolumeMute()
+        assertTrue(repo.isDualVolumeActive.value)
+        assertEquals(0, repo.dualVolumePercent.value)
+        assertEquals(0, repo.primaryVolumePercent.value)
+        assertEquals(0, repo.secondaryVolumePercent.value)
+
+        // Unmuting primary alone after dual mute restores primary's pre-mute level (85%)
+        repo.togglePrimaryVolumeMute()
+        assertFalse(repo.isDualVolumeActive.value)
+        assertEquals(85, repo.primaryVolumePercent.value)
+        assertEquals(0, repo.secondaryVolumePercent.value)
+
+        // Re-muting dual and unmuting dual restores dual's saved level linked
+        repo.setDualVolumePercent(60)
+        repo.toggleDualVolumeMute()
+        assertEquals(0, repo.primaryVolumePercent.value)
+        assertEquals(0, repo.secondaryVolumePercent.value)
+        repo.toggleDualVolumeMute()
+        assertTrue(repo.isDualVolumeActive.value)
+        assertEquals(60, repo.dualVolumePercent.value)
+        assertEquals(60, repo.primaryVolumePercent.value)
+        assertEquals(60, repo.secondaryVolumePercent.value)
+
+        // 6. If both screens are individually muted, dual toggle unmutes instead of staying silent
+        repo.togglePrimaryVolumeMute()
+        repo.toggleSecondaryVolumeMute()
+        assertEquals(0, repo.primaryVolumePercent.value)
+        assertEquals(0, repo.secondaryVolumePercent.value)
+        repo.toggleDualVolumeMute()
+        assertTrue(repo.isDualVolumeActive.value)
+        assertEquals(60, repo.dualVolumePercent.value)
+        assertEquals(60, repo.primaryVolumePercent.value)
+        assertEquals(60, repo.secondaryVolumePercent.value)
+
+        repo.unregister()
+    }
+
+    @Test
     fun `quick tile ordering moving and minimum-1-enabled invariant work properly`() {
         val repo = SystemSettingsRepository(context)
 

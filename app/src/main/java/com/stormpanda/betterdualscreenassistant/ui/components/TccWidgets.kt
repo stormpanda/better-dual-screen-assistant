@@ -438,6 +438,8 @@ fun HorizontalSlidingBar(
     kind: SliderKind,
     onProgressChange: (newProgress: Int, temporary: Boolean) -> Unit,
     isFillDimmed: Boolean = false,
+    isMuted: Boolean = false,
+    onToggleMute: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val colors = LocalTccColors.current
@@ -448,10 +450,13 @@ fun HorizontalSlidingBar(
     var isFocused by remember { mutableStateOf(false) }
     var dragProgress by remember(progress) { mutableFloatStateOf(progress.toFloat()) }
     var isDragging by remember { mutableStateOf(false) }
+    var isPressingMuteZone by remember { mutableStateOf(false) }
     val currentOnProgressChange by rememberUpdatedState(onProgressChange)
+    val currentOnToggleMute by rememberUpdatedState(onToggleMute)
 
     val displayProgress = if (isDragging) dragProgress.roundToInt() else progress
     val effectiveFillDimmed = isFillDimmed && !isDragging
+    val effectiveMuted = isMuted && !isDragging
 
     @DrawableRes
     val rawIconRes = when (kind) {
@@ -461,7 +466,7 @@ fun HorizontalSlidingBar(
             else -> R.drawable.ic_brightness_0
         }
         SliderKind.VOLUME -> when {
-            displayProgress <= 0 -> R.drawable.ic_volume_0
+            effectiveMuted || displayProgress <= 0 -> R.drawable.ic_volume_0
             displayProgress <= 33 -> R.drawable.ic_volume_1
             displayProgress <= 66 -> R.drawable.ic_volume_2
             else -> R.drawable.ic_volume_3
@@ -493,6 +498,15 @@ fun HorizontalSlidingBar(
                             currentOnProgressChange(next, false)
                             true
                         }
+                        KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
+                            val toggle = currentOnToggleMute
+                            if (toggle != null) {
+                                toggle()
+                                true
+                            } else {
+                                false
+                            }
+                        }
                         else -> false
                     }
                 } else {
@@ -505,7 +519,16 @@ fun HorizontalSlidingBar(
         Box(
             modifier = Modifier
                 .padding(start = sliderSpec.labelStartPadding)
-                .width(sliderSpec.labelWidth),
+                .width(sliderSpec.labelWidth)
+                .then(
+                    if (onToggleMute != null) {
+                        Modifier.pointerInput(Unit) {
+                            detectTapGestures { currentOnToggleMute?.invoke() }
+                        }
+                    } else {
+                        Modifier
+                    }
+                ),
             contentAlignment = Alignment.Center
         ) {
             Text(
@@ -538,86 +561,175 @@ fun HorizontalSlidingBar(
                     )
                     .clip(sliderSpec.trackShape)
                     .background(trackBackground)
-                    .pointerInput(Unit) {
-                        detectTapGestures { offset ->
-                            if (size.width <= 0) return@detectTapGestures
-                            val ratio = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
-                            val pct = (ratio * 100f).roundToInt()
-                            dragProgress = pct.toFloat()
-                            currentOnProgressChange(pct, false)
-                        }
-                    }
-                    .pointerInput(Unit) {
-                        detectHorizontalDragGestures(
-                            onDragStart = { offset ->
-                                if (size.width <= 0) return@detectHorizontalDragGestures
-                                isDragging = true
-                                val ratio = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
-                                dragProgress = ratio * 100f
-                                currentOnProgressChange(dragProgress.roundToInt(), true)
-                            },
-                            onHorizontalDrag = { change, _ ->
-                                if (size.width <= 0) return@detectHorizontalDragGestures
-                                change.consume()
-                                val ratio = (change.position.x / size.width.toFloat()).coerceIn(0f, 1f)
-                                dragProgress = ratio * 100f
-                                currentOnProgressChange(dragProgress.roundToInt(), true)
-                            },
-                            onDragEnd = {
-                                isDragging = false
-                                currentOnProgressChange(dragProgress.roundToInt(), false)
-                            },
-                            onDragCancel = {
-                                isDragging = false
-                                currentOnProgressChange(dragProgress.roundToInt(), false)
-                            }
-                        )
-                    }
             ) {
                 val trackWidth = maxWidth
                 val trackHeight = maxHeight
                 val fraction = (displayProgress / 100f).coerceIn(0f, 1f)
-
-                val fillColor = if (effectiveFillDimmed) {
-                    if (isRetroid && !colors.isMegingiardStyle && colors.isDark) {
-                        Color(0xFF242424)
-                    } else if (colors.isDark) {
-                        Color.White.copy(alpha = 0.18f)
-                    } else {
-                        Color.Black.copy(alpha = 0.10f)
-                    }
-                } else {
-                    colors.sliderFill
-                }
-                Box(
-                    modifier = Modifier
-                        .width(trackWidth * fraction)
-                        .fillMaxHeight()
-                        .then(if (isRetroid) Modifier.clip(sliderSpec.trackShape) else Modifier)
-                        .background(fillColor)
-                )
-
                 val iconSize = trackHeight * sliderSpec.iconHeightRatio
-                val sliderIconTint = when {
-                    !effectiveFillDimmed && colors.isMegingiardStyle && displayProgress >= 12 -> {
-                        if (isRetroid) colors.retroidContentOnAccent() else colors.onAccent
-                    }
-                    isRetroid && displayProgress <= 0 -> colors.secondary.copy(alpha = 0.75f)
-                    else -> colors.primary
-                }
+                val iconZoneWidth = iconSize + sliderSpec.iconStartPadding * 2
+                val iconZoneWidthPx = with(LocalDensity.current) { iconZoneWidth.toPx() }
+                val currentIconZoneWidthPx by rememberUpdatedState(iconZoneWidthPx)
+
                 Box(
                     modifier = Modifier
-                        .fillMaxHeight()
-                        .padding(start = sliderSpec.iconStartPadding),
-                    contentAlignment = Alignment.CenterStart
+                        .fillMaxSize()
+                        .pointerInput(Unit) {
+                            detectTapGestures(
+                                onPress = { offset ->
+                                    if (currentOnToggleMute != null && offset.x <= currentIconZoneWidthPx) {
+                                        isPressingMuteZone = true
+                                        try {
+                                            tryAwaitRelease()
+                                        } finally {
+                                            isPressingMuteZone = false
+                                        }
+                                    }
+                                },
+                                onTap = { offset ->
+                                    if (size.width <= 0) return@detectTapGestures
+                                    val toggle = currentOnToggleMute
+                                    if (toggle != null && offset.x <= currentIconZoneWidthPx) {
+                                        toggle()
+                                        return@detectTapGestures
+                                    }
+                                    val ratio = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
+                                    val pct = (ratio * 100f).roundToInt()
+                                    dragProgress = pct.toFloat()
+                                    currentOnProgressChange(pct, false)
+                                }
+                            )
+                        }
+                        .pointerInput(Unit) {
+                            detectHorizontalDragGestures(
+                                onDragStart = { offset ->
+                                    if (size.width <= 0) return@detectHorizontalDragGestures
+                                    isPressingMuteZone = false
+                                    isDragging = true
+                                    val ratio = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
+                                    dragProgress = ratio * 100f
+                                    currentOnProgressChange(dragProgress.roundToInt(), true)
+                                },
+                                onHorizontalDrag = { change, _ ->
+                                    if (size.width <= 0) return@detectHorizontalDragGestures
+                                    change.consume()
+                                    val ratio = (change.position.x / size.width.toFloat()).coerceIn(0f, 1f)
+                                    dragProgress = ratio * 100f
+                                    currentOnProgressChange(dragProgress.roundToInt(), true)
+                                },
+                                onDragEnd = {
+                                    isDragging = false
+                                    currentOnProgressChange(dragProgress.roundToInt(), false)
+                                },
+                                onDragCancel = {
+                                    isDragging = false
+                                    currentOnProgressChange(dragProgress.roundToInt(), false)
+                                }
+                            )
+                        }
                 ) {
-                    Image(
-                        painter = painterResource(id = tccDrawable(rawIconRes)),
-                        contentDescription = label,
-                        colorFilter = ColorFilter.tint(sliderIconTint),
-                        modifier = Modifier.size(iconSize),
-                        contentScale = ContentScale.Fit
+                    val fillColor = if (effectiveFillDimmed) {
+                        if (isRetroid && !colors.isMegingiardStyle && colors.isDark) {
+                            Color(0xFF242424)
+                        } else if (colors.isDark) {
+                            Color.White.copy(alpha = 0.18f)
+                        } else {
+                            Color.Black.copy(alpha = 0.10f)
+                        }
+                    } else {
+                        colors.sliderFill
+                    }
+                    Box(
+                        modifier = Modifier
+                            .width(trackWidth * fraction)
+                            .fillMaxHeight()
+                            .then(if (isRetroid) Modifier.clip(sliderSpec.trackShape) else Modifier)
+                            .background(fillColor)
                     )
+
+                    val sliderIconTint = when {
+                        effectiveMuted && onToggleMute != null -> colors.primary.copy(alpha = 0.42f)
+                        !effectiveFillDimmed && colors.isMegingiardStyle && displayProgress >= 12 -> {
+                            if (isRetroid) colors.retroidContentOnAccent() else colors.onAccent
+                        }
+                        isRetroid && displayProgress <= 0 -> colors.secondary.copy(alpha = 0.75f)
+                        else -> colors.primary
+                    }
+                    if (onToggleMute != null) {
+                        val muteZoneWash = when {
+                            isPressingMuteZone -> if (colors.isDark) {
+                                Color.White.copy(alpha = 0.14f)
+                            } else {
+                                Color.Black.copy(alpha = 0.11f)
+                            }
+                            effectiveMuted -> if (colors.isDark) {
+                                Color.White.copy(alpha = 0.08f)
+                            } else {
+                                Color.Black.copy(alpha = 0.07f)
+                            }
+                            else -> Color.Transparent
+                        }
+                        Box(
+                            modifier = Modifier
+                                .width(iconZoneWidth)
+                                .fillMaxHeight()
+                                .background(muteZoneWash),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Image(
+                                painter = painterResource(id = tccDrawable(rawIconRes)),
+                                contentDescription = label,
+                                colorFilter = ColorFilter.tint(sliderIconTint),
+                                modifier = Modifier
+                                    .size(iconSize)
+                                    .graphicsLayer {
+                                        val s = if (isPressingMuteZone) 0.90f else 1f
+                                        scaleX = s
+                                        scaleY = s
+                                    },
+                                contentScale = ContentScale.Fit
+                            )
+                        }
+
+                        val dividerColor = when {
+                            !effectiveFillDimmed && !effectiveMuted && colors.isMegingiardStyle && displayProgress >= 14 -> {
+                                (if (isRetroid) colors.retroidContentOnAccent() else colors.onAccent)
+                                    .copy(alpha = 0.28f)
+                            }
+                            effectiveMuted -> if (colors.isDark) {
+                                Color.White.copy(alpha = 0.24f)
+                            } else {
+                                Color.Black.copy(alpha = 0.20f)
+                            }
+                            else -> if (colors.isDark) {
+                                Color.White.copy(alpha = 0.18f)
+                            } else {
+                                Color.Black.copy(alpha = 0.14f)
+                            }
+                        }
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.CenterStart)
+                                .padding(start = iconZoneWidth)
+                                .width(1.dp)
+                                .fillMaxHeight(0.60f)
+                                .background(dividerColor)
+                        )
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .padding(start = sliderSpec.iconStartPadding),
+                            contentAlignment = Alignment.CenterStart
+                        ) {
+                            Image(
+                                painter = painterResource(id = tccDrawable(rawIconRes)),
+                                contentDescription = label,
+                                colorFilter = ColorFilter.tint(sliderIconTint),
+                                modifier = Modifier.size(iconSize),
+                                contentScale = ContentScale.Fit
+                            )
+                        }
+                    }
                 }
             }
         }
