@@ -59,6 +59,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
@@ -439,6 +440,7 @@ fun HorizontalSlidingBar(
     onProgressChange: (newProgress: Int, temporary: Boolean) -> Unit,
     isFillDimmed: Boolean = false,
     isMuted: Boolean = false,
+    storedProgress: Int? = null,
     onToggleMute: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
@@ -461,9 +463,9 @@ fun HorizontalSlidingBar(
     @DrawableRes
     val rawIconRes = when (kind) {
         SliderKind.BRIGHTNESS -> when {
+            effectiveMuted || displayProgress <= 0 -> R.drawable.ic_brightness_0
             displayProgress > 50 -> R.drawable.ic_brightness_2
-            displayProgress > 0 -> R.drawable.ic_brightness_1
-            else -> R.drawable.ic_brightness_0
+            else -> R.drawable.ic_brightness_1
         }
         SliderKind.VOLUME -> when {
             effectiveMuted || displayProgress <= 0 -> R.drawable.ic_volume_0
@@ -564,11 +566,16 @@ fun HorizontalSlidingBar(
             ) {
                 val trackWidth = maxWidth
                 val trackHeight = maxHeight
-                val fraction = (displayProgress / 100f).coerceIn(0f, 1f)
                 val iconSize = trackHeight * sliderSpec.iconHeightRatio
                 val iconZoneWidth = iconSize + sliderSpec.iconStartPadding * 2
-                val iconZoneWidthPx = with(LocalDensity.current) { iconZoneWidth.toPx() }
+                val dividerWidth = 2.dp
+                val sliderStartOffset = iconZoneWidth + dividerWidth
+                val sliderTrackWidth = (trackWidth - sliderStartOffset).coerceAtLeast(1.dp)
+                val density = LocalDensity.current
+                val iconZoneWidthPx = with(density) { iconZoneWidth.toPx() }
+                val sliderStartOffsetPx = with(density) { sliderStartOffset.toPx() }
                 val currentIconZoneWidthPx by rememberUpdatedState(iconZoneWidthPx)
+                val currentSliderStartPx by rememberUpdatedState(sliderStartOffsetPx)
 
                 Box(
                     modifier = Modifier
@@ -592,7 +599,12 @@ fun HorizontalSlidingBar(
                                         toggle()
                                         return@detectTapGestures
                                     }
-                                    val ratio = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
+                                    val ratio = if (toggle != null) {
+                                        val usableWidth = (size.width.toFloat() - currentSliderStartPx).coerceAtLeast(1f)
+                                        ((offset.x - currentSliderStartPx) / usableWidth).coerceIn(0f, 1f)
+                                    } else {
+                                        (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
+                                    }
                                     val pct = (ratio * 100f).roundToInt()
                                     dragProgress = pct.toFloat()
                                     currentOnProgressChange(pct, false)
@@ -605,14 +617,24 @@ fun HorizontalSlidingBar(
                                     if (size.width <= 0) return@detectHorizontalDragGestures
                                     isPressingMuteZone = false
                                     isDragging = true
-                                    val ratio = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
+                                    val ratio = if (currentOnToggleMute != null) {
+                                        val usableWidth = (size.width.toFloat() - currentSliderStartPx).coerceAtLeast(1f)
+                                        ((offset.x - currentSliderStartPx) / usableWidth).coerceIn(0f, 1f)
+                                    } else {
+                                        (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
+                                    }
                                     dragProgress = ratio * 100f
                                     currentOnProgressChange(dragProgress.roundToInt(), true)
                                 },
                                 onHorizontalDrag = { change, _ ->
                                     if (size.width <= 0) return@detectHorizontalDragGestures
                                     change.consume()
-                                    val ratio = (change.position.x / size.width.toFloat()).coerceIn(0f, 1f)
+                                    val ratio = if (currentOnToggleMute != null) {
+                                        val usableWidth = (size.width.toFloat() - currentSliderStartPx).coerceAtLeast(1f)
+                                        ((change.position.x - currentSliderStartPx) / usableWidth).coerceIn(0f, 1f)
+                                    } else {
+                                        (change.position.x / size.width.toFloat()).coerceIn(0f, 1f)
+                                    }
                                     dragProgress = ratio * 100f
                                     currentOnProgressChange(dragProgress.roundToInt(), true)
                                 },
@@ -627,34 +649,28 @@ fun HorizontalSlidingBar(
                             )
                         }
                 ) {
-                    val fillColor = if (effectiveFillDimmed) {
-                        if (isRetroid && !colors.isMegingiardStyle && colors.isDark) {
-                            Color(0xFF242424)
-                        } else if (colors.isDark) {
-                            Color.White.copy(alpha = 0.18f)
-                        } else {
-                            Color.Black.copy(alpha = 0.10f)
-                        }
+                    val dimmedFillColor = if (isRetroid && !colors.isMegingiardStyle && colors.isDark) {
+                        Color(0xFF242424)
+                    } else if (colors.isDark) {
+                        Color.White.copy(alpha = 0.18f)
                     } else {
-                        colors.sliderFill
+                        Color.Black.copy(alpha = 0.10f)
                     }
-                    Box(
-                        modifier = Modifier
-                            .width(trackWidth * fraction)
-                            .fillMaxHeight()
-                            .then(if (isRetroid) Modifier.clip(sliderSpec.trackShape) else Modifier)
-                            .background(fillColor)
-                    )
+                    val showStoredBar = !isDragging && effectiveMuted && storedProgress != null && storedProgress > 0
+                    val effectiveBarProgress = if (showStoredBar) storedProgress else displayProgress
+                    val effectiveBarFraction = (effectiveBarProgress / 100f).coerceIn(0f, 1f)
+                    val fillColor = if (effectiveFillDimmed || showStoredBar) dimmedFillColor else colors.sliderFill
 
-                    val sliderIconTint = when {
-                        effectiveMuted && onToggleMute != null -> colors.primary.copy(alpha = 0.42f)
-                        !effectiveFillDimmed && colors.isMegingiardStyle && displayProgress >= 12 -> {
-                            if (isRetroid) colors.retroidContentOnAccent() else colors.onAccent
-                        }
-                        isRetroid && displayProgress <= 0 -> colors.secondary.copy(alpha = 0.75f)
-                        else -> colors.primary
-                    }
                     if (onToggleMute != null) {
+                        Box(
+                            modifier = Modifier
+                                .padding(start = sliderStartOffset)
+                                .width(sliderTrackWidth * effectiveBarFraction)
+                                .fillMaxHeight()
+                                .background(fillColor)
+                        )
+
+                        val sliderIconTint = if (effectiveMuted) colors.accent else colors.primary
                         val muteZoneWash = when {
                             isPressingMuteZone -> if (colors.isDark) {
                                 Color.White.copy(alpha = 0.14f)
@@ -662,9 +678,9 @@ fun HorizontalSlidingBar(
                                 Color.Black.copy(alpha = 0.11f)
                             }
                             effectiveMuted -> if (colors.isDark) {
-                                Color.White.copy(alpha = 0.08f)
+                                Color.White.copy(alpha = 0.06f)
                             } else {
-                                Color.Black.copy(alpha = 0.07f)
+                                Color.Black.copy(alpha = 0.05f)
                             }
                             else -> Color.Transparent
                         }
@@ -690,31 +706,35 @@ fun HorizontalSlidingBar(
                             )
                         }
 
-                        val dividerColor = when {
-                            !effectiveFillDimmed && !effectiveMuted && colors.isMegingiardStyle && displayProgress >= 14 -> {
-                                (if (isRetroid) colors.retroidContentOnAccent() else colors.onAccent)
-                                    .copy(alpha = 0.28f)
-                            }
-                            effectiveMuted -> if (colors.isDark) {
-                                Color.White.copy(alpha = 0.24f)
-                            } else {
-                                Color.Black.copy(alpha = 0.20f)
-                            }
-                            else -> if (colors.isDark) {
-                                Color.White.copy(alpha = 0.18f)
-                            } else {
-                                Color.Black.copy(alpha = 0.14f)
-                            }
+                        val dividerColor = if (colors.isDark) {
+                            colors.primary.copy(alpha = 0.40f).compositeOver(trackBackground)
+                        } else {
+                            colors.primary.copy(alpha = 0.50f).compositeOver(trackBackground)
                         }
                         Box(
                             modifier = Modifier
                                 .align(Alignment.CenterStart)
                                 .padding(start = iconZoneWidth)
-                                .width(1.dp)
-                                .fillMaxHeight(0.60f)
+                                .width(dividerWidth)
+                                .fillMaxHeight()
                                 .background(dividerColor)
                         )
                     } else {
+                        Box(
+                            modifier = Modifier
+                                .width(trackWidth * effectiveBarFraction)
+                                .fillMaxHeight()
+                                .then(if (isRetroid) Modifier.clip(sliderSpec.trackShape) else Modifier)
+                                .background(fillColor)
+                        )
+
+                        val sliderIconTint = when {
+                            !effectiveFillDimmed && colors.isMegingiardStyle && displayProgress >= 12 -> {
+                                if (isRetroid) colors.retroidContentOnAccent() else colors.onAccent
+                            }
+                            isRetroid && displayProgress <= 0 -> colors.secondary.copy(alpha = 0.75f)
+                            else -> colors.primary
+                        }
                         Box(
                             modifier = Modifier
                                 .fillMaxHeight()

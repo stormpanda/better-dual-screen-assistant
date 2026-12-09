@@ -169,6 +169,7 @@ class SystemSettingsRepository(private val context: Context) {
         const val PREF_DUAL_BRIGHTNESS_ACTIVE = "dual_brightness_active"
         const val PREF_DUAL_VOLUME_ACTIVE = "dual_volume_active"
         const val DEFAULT_UNMUTE_VOLUME_PERCENT = 50
+        const val DEFAULT_UNMUTE_BRIGHTNESS_PERCENT = 50
         const val PREF_QUICK_TILE_ORDER = "quick_tile_order"
         const val PREF_DISABLED_QUICK_TILES = "disabled_quick_tiles"
         const val PREF_KNOWN_QUICK_TILES = "known_quick_tiles"
@@ -677,6 +678,15 @@ class SystemSettingsRepository(private val context: Context) {
     )
     val isDualBrightnessActive: StateFlow<Boolean> = _isDualBrightnessActive.asStateFlow()
 
+    private val _dualBrightnessBeforeMute = MutableStateFlow<Int?>(null)
+    val dualBrightnessBeforeMute: StateFlow<Int?> = _dualBrightnessBeforeMute.asStateFlow()
+
+    private val _topBrightnessBeforeMute = MutableStateFlow<Int?>(null)
+    val topBrightnessBeforeMute: StateFlow<Int?> = _topBrightnessBeforeMute.asStateFlow()
+
+    private val _bottomBrightnessBeforeMute = MutableStateFlow<Int?>(null)
+    val bottomBrightnessBeforeMute: StateFlow<Int?> = _bottomBrightnessBeforeMute.asStateFlow()
+
     // Volume (0..100% for slider UI)
     private val _dualVolumePercent = MutableStateFlow(readDualVolumePercent())
     val dualVolumePercent: StateFlow<Int> = _dualVolumePercent.asStateFlow()
@@ -695,9 +705,14 @@ class SystemSettingsRepository(private val context: Context) {
     )
     val isDualVolumeActive: StateFlow<Boolean> = _isDualVolumeActive.asStateFlow()
 
-    private var dualVolumeBeforeMute: Int? = null
-    private var primaryVolumeBeforeMute: Int? = null
-    private var secondaryVolumeBeforeMute: Int? = null
+    private val _dualVolumeBeforeMute = MutableStateFlow<Int?>(null)
+    val dualVolumeBeforeMute: StateFlow<Int?> = _dualVolumeBeforeMute.asStateFlow()
+
+    private val _primaryVolumeBeforeMute = MutableStateFlow<Int?>(null)
+    val primaryVolumeBeforeMute: StateFlow<Int?> = _primaryVolumeBeforeMute.asStateFlow()
+
+    private val _secondaryVolumeBeforeMute = MutableStateFlow<Int?>(null)
+    val secondaryVolumeBeforeMute: StateFlow<Int?> = _secondaryVolumeBeforeMute.asStateFlow()
 
     private val settingsObserver = object : ContentObserver(mainHandler) {
         override fun onChange(selfChange: Boolean, uri: Uri?) {
@@ -988,8 +1003,8 @@ class SystemSettingsRepository(private val context: Context) {
                     val updated = readPrimaryVolumePercent(_primaryVolumePercent.value)
                     if (updated != _primaryVolumePercent.value) {
                         _primaryVolumePercent.value = updated
-                        primaryVolumeBeforeMute = null
-                        dualVolumeBeforeMute = null
+                        _primaryVolumeBeforeMute.value = null
+                        _dualVolumeBeforeMute.value = null
                         _isDualVolumeActive.value = false
                         prefs.edit().putBoolean(PREF_DUAL_VOLUME_ACTIVE, false).apply()
                     }
@@ -1081,8 +1096,8 @@ class SystemSettingsRepository(private val context: Context) {
                         )
                         _secondaryVolumePercent.value =
                             ((next / 15f) * 100f).roundToInt().coerceIn(0, 100)
-                        secondaryVolumeBeforeMute = null
-                        dualVolumeBeforeMute = null
+                        _secondaryVolumeBeforeMute.value = null
+                        _dualVolumeBeforeMute.value = null
                         _isDualVolumeActive.value = false
                         prefs.edit().putBoolean(PREF_DUAL_VOLUME_ACTIVE, false).apply()
                     }
@@ -1097,8 +1112,8 @@ class SystemSettingsRepository(private val context: Context) {
                         )
                         _secondaryVolumePercent.value =
                             ((next / 15f) * 100f).roundToInt().coerceIn(0, 100)
-                        secondaryVolumeBeforeMute = null
-                        dualVolumeBeforeMute = null
+                        _secondaryVolumeBeforeMute.value = null
+                        _dualVolumeBeforeMute.value = null
                         _isDualVolumeActive.value = false
                         prefs.edit().putBoolean(PREF_DUAL_VOLUME_ACTIVE, false).apply()
                     }
@@ -1442,6 +1457,15 @@ class SystemSettingsRepository(private val context: Context) {
         if (refreshDisplayBrightness) {
             _topBrightness.value = readDisplayBrightnessPercent(0, _topBrightness.value)
             _bottomBrightness.value = readDisplayBrightnessPercent(bottomDisplayId, _bottomBrightness.value)
+            if (_topBrightness.value > 0) {
+                _topBrightnessBeforeMute.value = null
+            }
+            if (_bottomBrightness.value > 0) {
+                _bottomBrightnessBeforeMute.value = null
+            }
+            if (_topBrightness.value > 0 || _bottomBrightness.value > 0) {
+                _dualBrightnessBeforeMute.value = null
+            }
             if (!isInSelfBrightnessGraceWindow()) {
                 syncDualBrightnessActiveState(persistToPrefs = true)
             }
@@ -1450,13 +1474,13 @@ class SystemSettingsRepository(private val context: Context) {
         _primaryVolumePercent.value = readPrimaryVolumePercent(_primaryVolumePercent.value)
         _secondaryVolumePercent.value = readSecondaryVolumePercent(_secondaryVolumePercent.value)
         if (_primaryVolumePercent.value > 0) {
-            primaryVolumeBeforeMute = null
+            _primaryVolumeBeforeMute.value = null
         }
         if (_secondaryVolumePercent.value > 0) {
-            secondaryVolumeBeforeMute = null
+            _secondaryVolumeBeforeMute.value = null
         }
         if (_primaryVolumePercent.value > 0 || _secondaryVolumePercent.value > 0) {
-            dualVolumeBeforeMute = null
+            _dualVolumeBeforeMute.value = null
         }
     }
 
@@ -1464,6 +1488,15 @@ class SystemSettingsRepository(private val context: Context) {
         _dualBrightness.value = getInt(KEY_DUAL_SCREEN_BRIGHTNESS_LEVEL, _dualBrightness.value)
         _topBrightness.value = readDisplayBrightnessPercent(0, _topBrightness.value)
         _bottomBrightness.value = readDisplayBrightnessPercent(bottomDisplayId, _bottomBrightness.value)
+        if (_topBrightness.value > 0) {
+            _topBrightnessBeforeMute.value = null
+        }
+        if (_bottomBrightness.value > 0) {
+            _bottomBrightnessBeforeMute.value = null
+        }
+        if (_topBrightness.value > 0 || _bottomBrightness.value > 0) {
+            _dualBrightnessBeforeMute.value = null
+        }
         if (!isInSelfBrightnessGraceWindow()) {
             syncDualBrightnessActiveState(persistToPrefs = true)
         }
@@ -1549,6 +1582,10 @@ class SystemSettingsRepository(private val context: Context) {
         if (displayId == 0) {
             if (_topBrightness.value != percent) {
                 _topBrightness.value = percent
+                if (percent > 0 || !isInSelfBrightnessGraceWindow()) {
+                    _topBrightnessBeforeMute.value = null
+                    _dualBrightnessBeforeMute.value = null
+                }
             }
             if (!isLiveTemporaryDrag && committed > 0f) {
                 PrivilegedBridge.updateSavedBrightness(top = committed)
@@ -1556,6 +1593,10 @@ class SystemSettingsRepository(private val context: Context) {
         } else if (displayId == bottomDisplayId) {
             if (_bottomBrightness.value != percent) {
                 _bottomBrightness.value = percent
+                if (percent > 0 || !isInSelfBrightnessGraceWindow()) {
+                    _bottomBrightnessBeforeMute.value = null
+                    _dualBrightnessBeforeMute.value = null
+                }
             }
             if (!isLiveTemporaryDrag && committed > 0f) {
                 PrivilegedBridge.updateSavedBrightness(bottom = committed)
@@ -2715,6 +2756,13 @@ class SystemSettingsRepository(private val context: Context) {
     }
 
     fun setDisplayBrightnessPercent(displayId: Int, percent: Int, temporary: Boolean) {
+        val targetBottom = DeviceProfile.current(context).bottomDisplayId
+        if (displayId == 0) {
+            _topBrightnessBeforeMute.value = null
+        } else if (displayId == targetBottom) {
+            _bottomBrightnessBeforeMute.value = null
+        }
+        _dualBrightnessBeforeMute.value = null
         isSelfDraggingBrightness = temporary
         lastSelfBrightnessChangeElapsedMs = SystemClock.elapsedRealtime()
         _isDualBrightnessActive.value = false
@@ -2763,6 +2811,13 @@ class SystemSettingsRepository(private val context: Context) {
     }
 
     fun setDualScreenBrightnessPercent(percent: Int, temporary: Boolean) {
+        _dualBrightnessBeforeMute.value = null
+        _topBrightnessBeforeMute.value = null
+        _bottomBrightnessBeforeMute.value = null
+        applyDualScreenBrightnessPercent(percent, temporary)
+    }
+
+    private fun applyDualScreenBrightnessPercent(percent: Int, temporary: Boolean) {
         isSelfDraggingBrightness = temporary
         lastSelfBrightnessChangeElapsedMs = SystemClock.elapsedRealtime()
         val p = percent.coerceIn(0, 100)
@@ -2778,10 +2833,53 @@ class SystemSettingsRepository(private val context: Context) {
         }
     }
 
+    fun toggleDisplayBrightnessMute(displayId: Int) {
+        val targetBottom = DeviceProfile.current(context).bottomDisplayId
+        val isTop = displayId == 0
+        val current = if (isTop) _topBrightness.value else _bottomBrightness.value
+        if (current > 0) {
+            if (isTop) {
+                _topBrightnessBeforeMute.value = current
+            } else if (displayId == targetBottom) {
+                _bottomBrightnessBeforeMute.value = current
+            }
+            _dualBrightnessBeforeMute.value = null
+            isSelfDraggingBrightness = false
+            lastSelfBrightnessChangeElapsedMs = SystemClock.elapsedRealtime()
+            _isDualBrightnessActive.value = false
+            prefs.edit().putBoolean(PREF_DUAL_BRIGHTNESS_ACTIVE, false).apply()
+            applyDisplayBrightnessPercent(displayId, 0, temporary = false)
+        } else {
+            val restore = (if (isTop) _topBrightnessBeforeMute.value else _bottomBrightnessBeforeMute.value)
+                ?: DEFAULT_UNMUTE_BRIGHTNESS_PERCENT
+            setDisplayBrightnessPercent(displayId, restore, temporary = false)
+        }
+    }
+
+    fun toggleDualBrightnessMute() {
+        val anyLit = _topBrightness.value > 0 || _bottomBrightness.value > 0
+        if (anyLit) {
+            if (_topBrightness.value > 0 && _topBrightnessBeforeMute.value == null) {
+                _topBrightnessBeforeMute.value = _topBrightness.value
+            }
+            if (_bottomBrightness.value > 0 && _bottomBrightnessBeforeMute.value == null) {
+                _bottomBrightnessBeforeMute.value = _bottomBrightness.value
+            }
+            _dualBrightnessBeforeMute.value = _dualBrightness.value.takeIf { it > 0 }
+                ?: maxOf(_topBrightness.value, _bottomBrightness.value)
+            applyDualScreenBrightnessPercent(0, temporary = false)
+        } else {
+            val restore = _dualBrightnessBeforeMute.value
+                ?: _dualBrightness.value.takeIf { it > 0 }
+                ?: DEFAULT_UNMUTE_BRIGHTNESS_PERCENT
+            setDualScreenBrightnessPercent(restore, temporary = false)
+        }
+    }
+
     fun setDualVolumePercent(percent: Int) {
-        dualVolumeBeforeMute = null
-        primaryVolumeBeforeMute = null
-        secondaryVolumeBeforeMute = null
+        _dualVolumeBeforeMute.value = null
+        _primaryVolumeBeforeMute.value = null
+        _secondaryVolumeBeforeMute.value = null
         applyDualVolumePercent(percent)
     }
 
@@ -2798,8 +2896,8 @@ class SystemSettingsRepository(private val context: Context) {
     }
 
     fun setPrimaryVolumePercent(percent: Int) {
-        primaryVolumeBeforeMute = null
-        dualVolumeBeforeMute = null
+        _primaryVolumeBeforeMute.value = null
+        _dualVolumeBeforeMute.value = null
         _isDualVolumeActive.value = false
         prefs.edit().putBoolean(PREF_DUAL_VOLUME_ACTIVE, false).apply()
         applyPrimaryVolumePercent(percent)
@@ -2815,8 +2913,8 @@ class SystemSettingsRepository(private val context: Context) {
     }
 
     fun setSecondaryVolumePercent(percent: Int) {
-        secondaryVolumeBeforeMute = null
-        dualVolumeBeforeMute = null
+        _secondaryVolumeBeforeMute.value = null
+        _dualVolumeBeforeMute.value = null
         _isDualVolumeActive.value = false
         prefs.edit().putBoolean(PREF_DUAL_VOLUME_ACTIVE, false).apply()
         applySecondaryVolumePercent(percent)
@@ -2832,13 +2930,13 @@ class SystemSettingsRepository(private val context: Context) {
     fun togglePrimaryVolumeMute() {
         val current = _primaryVolumePercent.value
         if (current > 0) {
-            primaryVolumeBeforeMute = current
-            dualVolumeBeforeMute = null
+            _primaryVolumeBeforeMute.value = current
+            _dualVolumeBeforeMute.value = null
             _isDualVolumeActive.value = false
             prefs.edit().putBoolean(PREF_DUAL_VOLUME_ACTIVE, false).apply()
             applyPrimaryVolumePercent(0)
         } else {
-            val restore = primaryVolumeBeforeMute ?: DEFAULT_UNMUTE_VOLUME_PERCENT
+            val restore = _primaryVolumeBeforeMute.value ?: DEFAULT_UNMUTE_VOLUME_PERCENT
             setPrimaryVolumePercent(restore)
         }
     }
@@ -2846,13 +2944,13 @@ class SystemSettingsRepository(private val context: Context) {
     fun toggleSecondaryVolumeMute() {
         val current = _secondaryVolumePercent.value
         if (current > 0) {
-            secondaryVolumeBeforeMute = current
-            dualVolumeBeforeMute = null
+            _secondaryVolumeBeforeMute.value = current
+            _dualVolumeBeforeMute.value = null
             _isDualVolumeActive.value = false
             prefs.edit().putBoolean(PREF_DUAL_VOLUME_ACTIVE, false).apply()
             applySecondaryVolumePercent(0)
         } else {
-            val restore = secondaryVolumeBeforeMute ?: DEFAULT_UNMUTE_VOLUME_PERCENT
+            val restore = _secondaryVolumeBeforeMute.value ?: DEFAULT_UNMUTE_VOLUME_PERCENT
             setSecondaryVolumePercent(restore)
         }
     }
@@ -2860,17 +2958,17 @@ class SystemSettingsRepository(private val context: Context) {
     fun toggleDualVolumeMute() {
         val anyAudible = _primaryVolumePercent.value > 0 || _secondaryVolumePercent.value > 0
         if (anyAudible) {
-            if (_primaryVolumePercent.value > 0 && primaryVolumeBeforeMute == null) {
-                primaryVolumeBeforeMute = _primaryVolumePercent.value
+            if (_primaryVolumePercent.value > 0 && _primaryVolumeBeforeMute.value == null) {
+                _primaryVolumeBeforeMute.value = _primaryVolumePercent.value
             }
-            if (_secondaryVolumePercent.value > 0 && secondaryVolumeBeforeMute == null) {
-                secondaryVolumeBeforeMute = _secondaryVolumePercent.value
+            if (_secondaryVolumePercent.value > 0 && _secondaryVolumeBeforeMute.value == null) {
+                _secondaryVolumeBeforeMute.value = _secondaryVolumePercent.value
             }
-            dualVolumeBeforeMute = _dualVolumePercent.value.takeIf { it > 0 }
+            _dualVolumeBeforeMute.value = _dualVolumePercent.value.takeIf { it > 0 }
                 ?: maxOf(_primaryVolumePercent.value, _secondaryVolumePercent.value)
             applyDualVolumePercent(0)
         } else {
-            val restore = dualVolumeBeforeMute
+            val restore = _dualVolumeBeforeMute.value
                 ?: _dualVolumePercent.value.takeIf { it > 0 }
                 ?: DEFAULT_UNMUTE_VOLUME_PERCENT
             setDualVolumePercent(restore)

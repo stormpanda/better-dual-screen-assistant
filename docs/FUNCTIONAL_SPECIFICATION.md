@@ -149,7 +149,7 @@ Contains 3 horizontal touch sliders (`TccSliderRow`):
    - Controls standard Android media stream volume (`AudioManager.STREAM_MUSIC`, `0..maxVolume`).
 3. **Bottom Screen Volume** (`0%..100%`):
    - Controls the AYN Thor's independent secondary display audio level (`Settings.System["secondary_screen_volume_level"]`, `0..15` mapped to `0%..100%`).
-- **Quick Mute Toggle**: Each volume slider features a hairline vertical divider separating the speaker icon zone on the left of the track. Tapping the speaker icon zone, tapping the row label, or pressing `A` / `DPAD_CENTER` while focused toggles mute (`0%` with neutral grey muted icon state) and restores the saved pre-mute level (falling back to `50%` if muted manually or after restart). Dragging anywhere on the track—including starting over the speaker icon—continues to scrub volume smoothly.
+- **Quick Mute / Min Toggle (Brightness, Stick LED & Volume)**: Every slider features a full-height vertical divider separating the icon zone on the left from the `0%..100%` fill region (reaching the divider equals `0%`). Tapping the icon zone, tapping the row label, or pressing `A` / `DPAD_CENTER` while focused toggles mute / minimum (`0%`, or Ambient Light off for Stick LED), tints the icon with the active theme accent color, and keeps the stored pre-mute level visible in the dimmed dual-slider fill color. Tapping again restores the stored level (falling back to `50%` if muted manually or after restart). Dragging anywhere on the track—including starting over the icon—scrubs smoothly from `0%` (at the divider) to `100%`.
 
 ---
 

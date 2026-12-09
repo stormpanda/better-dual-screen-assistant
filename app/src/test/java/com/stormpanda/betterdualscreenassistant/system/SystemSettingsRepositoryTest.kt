@@ -16,6 +16,7 @@ import io.mockk.unmockkObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -443,25 +444,31 @@ class SystemSettingsRepositoryTest {
         repo.togglePrimaryVolumeMute()
         assertFalse(repo.isDualVolumeActive.value)
         assertEquals(0, repo.primaryVolumePercent.value)
+        assertEquals(75, repo.primaryVolumeBeforeMute.value)
         assertEquals(75, repo.secondaryVolumePercent.value)
 
         repo.togglePrimaryVolumeMute()
         assertFalse(repo.isDualVolumeActive.value)
         assertEquals(75, repo.primaryVolumePercent.value)
+        assertNull(repo.primaryVolumeBeforeMute.value)
 
         // 2. Secondary mute -> 0, second toggle restores exact previous level
         repo.setSecondaryVolumePercent(40)
         repo.toggleSecondaryVolumeMute()
         assertFalse(repo.isDualVolumeActive.value)
         assertEquals(0, repo.secondaryVolumePercent.value)
+        assertEquals(40, repo.secondaryVolumeBeforeMute.value)
 
         repo.toggleSecondaryVolumeMute()
         assertEquals(40, repo.secondaryVolumePercent.value)
+        assertNull(repo.secondaryVolumeBeforeMute.value)
 
         // 3. Manual change to 0 clears saved pre-mute level -> unmute restores default 50%
         repo.togglePrimaryVolumeMute()
         assertEquals(0, repo.primaryVolumePercent.value)
+        assertEquals(75, repo.primaryVolumeBeforeMute.value)
         repo.setPrimaryVolumePercent(0)
+        assertNull(repo.primaryVolumeBeforeMute.value)
         repo.togglePrimaryVolumeMute()
         assertEquals(SystemSettingsRepository.DEFAULT_UNMUTE_VOLUME_PERCENT, repo.primaryVolumePercent.value)
 
@@ -469,8 +476,10 @@ class SystemSettingsRepositoryTest {
         repo.setSecondaryVolumePercent(80)
         repo.toggleSecondaryVolumeMute()
         assertEquals(0, repo.secondaryVolumePercent.value)
+        assertEquals(80, repo.secondaryVolumeBeforeMute.value)
         repo.setSecondaryVolumePercent(30)
         assertEquals(30, repo.secondaryVolumePercent.value)
+        assertNull(repo.secondaryVolumeBeforeMute.value)
         repo.setSecondaryVolumePercent(0)
         repo.toggleSecondaryVolumeMute()
         assertEquals(SystemSettingsRepository.DEFAULT_UNMUTE_VOLUME_PERCENT, repo.secondaryVolumePercent.value)
@@ -484,11 +493,15 @@ class SystemSettingsRepositoryTest {
         assertEquals(0, repo.dualVolumePercent.value)
         assertEquals(0, repo.primaryVolumePercent.value)
         assertEquals(0, repo.secondaryVolumePercent.value)
+        assertEquals(65, repo.dualVolumeBeforeMute.value)
+        assertEquals(85, repo.primaryVolumeBeforeMute.value)
+        assertEquals(35, repo.secondaryVolumeBeforeMute.value)
 
         // Unmuting primary alone after dual mute restores primary's pre-mute level (85%)
         repo.togglePrimaryVolumeMute()
         assertFalse(repo.isDualVolumeActive.value)
         assertEquals(85, repo.primaryVolumePercent.value)
+        assertNull(repo.primaryVolumeBeforeMute.value)
         assertEquals(0, repo.secondaryVolumePercent.value)
 
         // Re-muting dual and unmuting dual restores dual's saved level linked
@@ -496,11 +509,13 @@ class SystemSettingsRepositoryTest {
         repo.toggleDualVolumeMute()
         assertEquals(0, repo.primaryVolumePercent.value)
         assertEquals(0, repo.secondaryVolumePercent.value)
+        assertEquals(60, repo.dualVolumeBeforeMute.value)
         repo.toggleDualVolumeMute()
         assertTrue(repo.isDualVolumeActive.value)
         assertEquals(60, repo.dualVolumePercent.value)
         assertEquals(60, repo.primaryVolumePercent.value)
         assertEquals(60, repo.secondaryVolumePercent.value)
+        assertNull(repo.dualVolumeBeforeMute.value)
 
         // 6. If both screens are individually muted, dual toggle unmutes instead of staying silent
         repo.togglePrimaryVolumeMute()
@@ -512,6 +527,82 @@ class SystemSettingsRepositoryTest {
         assertEquals(60, repo.dualVolumePercent.value)
         assertEquals(60, repo.primaryVolumePercent.value)
         assertEquals(60, repo.secondaryVolumePercent.value)
+
+        repo.unregister()
+    }
+
+    @Test
+    fun `brightness mute toggles save restore fallback and expose stored flows`() {
+        val repo = SystemSettingsRepository(context)
+        val bottomId = DeviceProfile.current(context).bottomDisplayId
+
+        // Start from linked dual brightness at 75%
+        repo.setDualScreenBrightnessPercent(75, temporary = false)
+        assertTrue(repo.isDualBrightnessActive.value)
+        assertEquals(75, repo.topBrightness.value)
+        assertEquals(75, repo.bottomBrightness.value)
+
+        // 1. Top mute -> 0, unlinks dual, stores 75; second toggle restores 75
+        repo.toggleDisplayBrightnessMute(0)
+        assertFalse(repo.isDualBrightnessActive.value)
+        assertEquals(0, repo.topBrightness.value)
+        assertEquals(75, repo.topBrightnessBeforeMute.value)
+        assertEquals(75, repo.bottomBrightness.value)
+
+        repo.toggleDisplayBrightnessMute(0)
+        assertEquals(75, repo.topBrightness.value)
+        assertNull(repo.topBrightnessBeforeMute.value)
+
+        // 2. Bottom mute -> 0, stores 40; second toggle restores 40
+        repo.setDisplayBrightnessPercent(bottomId, 40, temporary = false)
+        repo.toggleDisplayBrightnessMute(bottomId)
+        assertEquals(0, repo.bottomBrightness.value)
+        assertEquals(40, repo.bottomBrightnessBeforeMute.value)
+
+        repo.toggleDisplayBrightnessMute(bottomId)
+        assertEquals(40, repo.bottomBrightness.value)
+        assertNull(repo.bottomBrightnessBeforeMute.value)
+
+        // 3. Manual drag to 0 clears stored level -> unmute restores default 50%
+        repo.toggleDisplayBrightnessMute(0)
+        assertEquals(75, repo.topBrightnessBeforeMute.value)
+        repo.setDisplayBrightnessPercent(0, 0, temporary = false)
+        assertNull(repo.topBrightnessBeforeMute.value)
+        repo.toggleDisplayBrightnessMute(0)
+        assertEquals(SystemSettingsRepository.DEFAULT_UNMUTE_BRIGHTNESS_PERCENT, repo.topBrightness.value)
+
+        // 4. Dual mute dims both to 0 and preserves per-screen stored levels
+        repo.setDualScreenBrightnessPercent(65, temporary = false)
+        repo.setDisplayBrightnessPercent(0, 85, temporary = false)
+        repo.setDisplayBrightnessPercent(bottomId, 35, temporary = false)
+        repo.toggleDualBrightnessMute()
+        assertTrue(repo.isDualBrightnessActive.value)
+        assertEquals(0, repo.dualBrightness.value)
+        assertEquals(0, repo.topBrightness.value)
+        assertEquals(0, repo.bottomBrightness.value)
+        assertEquals(65, repo.dualBrightnessBeforeMute.value)
+        assertEquals(85, repo.topBrightnessBeforeMute.value)
+        assertEquals(35, repo.bottomBrightnessBeforeMute.value)
+
+        // Unmuting top alone restores top's 85%
+        repo.toggleDisplayBrightnessMute(0)
+        assertFalse(repo.isDualBrightnessActive.value)
+        assertEquals(85, repo.topBrightness.value)
+        assertNull(repo.topBrightnessBeforeMute.value)
+        assertEquals(0, repo.bottomBrightness.value)
+
+        // 5. When both screens are individually at 0, dual toggle restores dual level linked
+        repo.setDualScreenBrightnessPercent(60, temporary = false)
+        repo.toggleDisplayBrightnessMute(0)
+        repo.toggleDisplayBrightnessMute(bottomId)
+        assertEquals(0, repo.topBrightness.value)
+        assertEquals(0, repo.bottomBrightness.value)
+        repo.toggleDualBrightnessMute()
+        assertTrue(repo.isDualBrightnessActive.value)
+        assertEquals(60, repo.dualBrightness.value)
+        assertEquals(60, repo.topBrightness.value)
+        assertEquals(60, repo.bottomBrightness.value)
+        assertNull(repo.dualBrightnessBeforeMute.value)
 
         repo.unregister()
     }

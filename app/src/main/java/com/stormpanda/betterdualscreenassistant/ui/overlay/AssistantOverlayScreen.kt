@@ -383,6 +383,9 @@ private fun ScreenControlTab(
     val topBrightness by repository.topBrightness.collectAsState()
     val bottomBrightness by repository.bottomBrightness.collectAsState()
     val isDualBrightnessActive by repository.isDualBrightnessActive.collectAsState()
+    val dualBrightnessBeforeMute by repository.dualBrightnessBeforeMute.collectAsState()
+    val topBrightnessBeforeMute by repository.topBrightnessBeforeMute.collectAsState()
+    val bottomBrightnessBeforeMute by repository.bottomBrightnessBeforeMute.collectAsState()
     val showSwapScreensButton by repository.showSwapScreensButton.collectAsState()
     val showLedBrightnessSlider by repository.showLedBrightnessSlider.collectAsState()
     val ledBrightnessPercent by repository.ledBrightnessPercent.collectAsState()
@@ -391,6 +394,9 @@ private fun ScreenControlTab(
     val primaryVolume by repository.primaryVolumePercent.collectAsState()
     val secondaryVolume by repository.secondaryVolumePercent.collectAsState()
     val isDualVolumeActive by repository.isDualVolumeActive.collectAsState()
+    val dualVolumeBeforeMute by repository.dualVolumeBeforeMute.collectAsState()
+    val primaryVolumeBeforeMute by repository.primaryVolumeBeforeMute.collectAsState()
+    val secondaryVolumeBeforeMute by repository.secondaryVolumeBeforeMute.collectAsState()
 
     val colors = LocalTccColors.current
     val lookSpec = LocalTccLookSpec.current
@@ -528,6 +534,9 @@ private fun ScreenControlTab(
                         kind = SliderKind.BRIGHTNESS,
                         onProgressChange = { pct, temp -> repository.setDualScreenBrightnessPercent(pct, temp) },
                         isFillDimmed = !isDualBrightnessActive,
+                        isMuted = dualBrightness == 0 || (topBrightness == 0 && bottomBrightness == 0),
+                        storedProgress = dualBrightnessBeforeMute ?: dualBrightness.takeIf { it > 0 },
+                        onToggleMute = { repository.toggleDualBrightnessMute() },
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(brightnessSliderHeight)
@@ -537,6 +546,9 @@ private fun ScreenControlTab(
                         progress = topBrightness,
                         kind = SliderKind.BRIGHTNESS,
                         onProgressChange = { pct, temp -> repository.setDisplayBrightnessPercent(0, pct, temp) },
+                        isMuted = topBrightness == 0,
+                        storedProgress = topBrightnessBeforeMute,
+                        onToggleMute = { repository.toggleDisplayBrightnessMute(0) },
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(brightnessSliderHeight)
@@ -548,6 +560,9 @@ private fun ScreenControlTab(
                         onProgressChange = { pct, temp ->
                             repository.setDisplayBrightnessPercent(profile.bottomDisplayId, pct, temp)
                         },
+                        isMuted = bottomBrightness == 0,
+                        storedProgress = bottomBrightnessBeforeMute,
+                        onToggleMute = { repository.toggleDisplayBrightnessMute(profile.bottomDisplayId) },
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(brightnessSliderHeight)
@@ -555,10 +570,13 @@ private fun ScreenControlTab(
                     if (showFourthBrightnessSlider) {
                         HorizontalSlidingBar(
                             label = stringResource(R.string.sliding_stick_led),
-                            progress = ledBrightnessPercent,
+                            progress = if (ambientLightEnabled) ledBrightnessPercent else 0,
+                            storedProgress = if (!ambientLightEnabled) ledBrightnessPercent else null,
                             kind = SliderKind.LED_BRIGHTNESS,
                             onProgressChange = { pct, _ -> repository.setLedBrightnessPercent(pct) },
                             isFillDimmed = !ambientLightEnabled,
+                            isMuted = !ambientLightEnabled,
+                            onToggleMute = { repository.toggleAmbientLight() },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(brightnessSliderHeight)
@@ -586,6 +604,7 @@ private fun ScreenControlTab(
                         onProgressChange = { pct, _ -> repository.setDualVolumePercent(pct) },
                         isFillDimmed = !isDualVolumeActive,
                         isMuted = dualVolume == 0 || (primaryVolume == 0 && secondaryVolume == 0),
+                        storedProgress = dualVolumeBeforeMute ?: dualVolume.takeIf { it > 0 },
                         onToggleMute = { repository.toggleDualVolumeMute() },
                         modifier = Modifier
                             .fillMaxWidth()
@@ -597,6 +616,7 @@ private fun ScreenControlTab(
                         kind = SliderKind.VOLUME,
                         onProgressChange = { pct, _ -> repository.setPrimaryVolumePercent(pct) },
                         isMuted = primaryVolume == 0,
+                        storedProgress = primaryVolumeBeforeMute,
                         onToggleMute = { repository.togglePrimaryVolumeMute() },
                         modifier = Modifier
                             .fillMaxWidth()
@@ -608,6 +628,7 @@ private fun ScreenControlTab(
                         kind = SliderKind.VOLUME,
                         onProgressChange = { pct, _ -> repository.setSecondaryVolumePercent(pct) },
                         isMuted = secondaryVolume == 0,
+                        storedProgress = secondaryVolumeBeforeMute,
                         onToggleMute = { repository.toggleSecondaryVolumeMute() },
                         modifier = Modifier
                             .fillMaxWidth()
