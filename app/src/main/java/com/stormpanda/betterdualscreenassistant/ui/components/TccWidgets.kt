@@ -463,7 +463,7 @@ fun HorizontalSlidingBar(
     @DrawableRes
     val rawIconRes = when (kind) {
         SliderKind.BRIGHTNESS -> when {
-            effectiveMuted || displayProgress <= 0 -> R.drawable.ic_brightness_0
+            effectiveMuted || displayProgress <= 0 -> R.drawable.ic_brightness_muted
             displayProgress > 50 -> R.drawable.ic_brightness_2
             else -> R.drawable.ic_brightness_1
         }
@@ -662,6 +662,7 @@ fun HorizontalSlidingBar(
                     val fillColor = if (effectiveFillDimmed || showStoredBar) dimmedFillColor else colors.sliderFill
 
                     if (onToggleMute != null) {
+                        val isActiveCap = !effectiveMuted && displayProgress > 0
                         Box(
                             modifier = Modifier
                                 .padding(start = sliderStartOffset)
@@ -670,8 +671,15 @@ fun HorizontalSlidingBar(
                                 .background(fillColor)
                         )
 
-                        val sliderIconTint = if (effectiveMuted) colors.accent else colors.primary
-                        val muteZoneWash = when {
+                        val sliderIconTint = when {
+                            effectiveMuted -> colors.accent
+                            isActiveCap && !effectiveFillDimmed && colors.isMegingiardStyle -> {
+                                if (isRetroid) colors.retroidContentOnAccent() else colors.onAccent
+                            }
+                            else -> colors.primary
+                        }
+                        val capBaseColor = if (isActiveCap) fillColor else Color.Transparent
+                        val capOverlayColor = when {
                             isPressingMuteZone -> if (colors.isDark) {
                                 Color.White.copy(alpha = 0.14f)
                             } else {
@@ -688,7 +696,8 @@ fun HorizontalSlidingBar(
                             modifier = Modifier
                                 .width(iconZoneWidth)
                                 .fillMaxHeight()
-                                .background(muteZoneWash),
+                                .background(capBaseColor)
+                                .background(capOverlayColor),
                             contentAlignment = Alignment.Center
                         ) {
                             Image(
@@ -706,7 +715,13 @@ fun HorizontalSlidingBar(
                             )
                         }
 
-                        val dividerColor = if (colors.isDark) {
+                        val dividerColor = if (isActiveCap && !effectiveFillDimmed) {
+                            if (!colors.isDark && !colors.isMegingiardStyle && !isRetroid) {
+                                trackBackground
+                            } else {
+                                colors.panelBackground
+                            }
+                        } else if (colors.isDark) {
                             colors.primary.copy(alpha = 0.40f).compositeOver(trackBackground)
                         } else {
                             colors.primary.copy(alpha = 0.50f).compositeOver(trackBackground)

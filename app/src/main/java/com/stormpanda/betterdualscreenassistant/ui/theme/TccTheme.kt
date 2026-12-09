@@ -1155,6 +1155,7 @@ internal fun retroidPixelDrawableOrNull(@DrawableRes resId: Int): Int? = when (r
     R.drawable.ic_brightness_0 -> R.drawable.rp_ic_brightness_0
     R.drawable.ic_brightness_1 -> R.drawable.rp_ic_brightness_1
     R.drawable.ic_brightness_2 -> R.drawable.rp_ic_brightness_2
+    R.drawable.ic_brightness_muted -> R.drawable.rp_ic_brightness_muted
     R.drawable.ic_controller__xbox_style -> R.drawable.rp_ic_controller_xbox_style
     R.drawable.ic_controller_odin_style -> R.drawable.rp_ic_controller_odin_style
     R.drawable.ic_dual_screen_display -> R.drawable.rp_ic_dual_screen_display
