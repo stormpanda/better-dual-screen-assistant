@@ -301,6 +301,114 @@ class SystemSettingsRepositoryTest {
     }
 
     @Test
+    fun `reapplyTouchDisableForCurrentMode arms override after external single-screen entry and restores on return to dual mode`() {
+        val repo = SystemSettingsRepository(context)
+        val prefs = DirectBootPrefs.open(context, SystemSettingsRepository.PREFS_NAME)
+
+        // 1. Save Dual-Screen baseline: Top Focus Locked (1), Home and Back Focus Lock OFF (0)
+        Settings.System.putInt(context.contentResolver, SystemSettingsRepository.KEY_DUAL_SCREEN_DISPLAY_MODE, 0)
+        Settings.System.putInt(context.contentResolver, SystemSettingsRepository.KEY_SCREEN_FOCUS_LOCK, 1)
+        Settings.System.putInt(context.contentResolver, SystemSettingsRepository.KEY_ENABLE_SYSTEM_KEY_FOCUS_LOCK, 0)
+        repo.refreshAll()
+        assertFalse(prefs.getBoolean(SystemSettingsRepository.PREF_SINGLE_SCREEN_FOCUS_OVERRIDE_ACTIVE, false))
+
+        // 2. External app/firmware enters Mode 1 with focus lock cleared to 0 (override flag still false)
+        Settings.System.putInt(context.contentResolver, SystemSettingsRepository.KEY_DUAL_SCREEN_DISPLAY_MODE, 1)
+        Settings.System.putInt(context.contentResolver, SystemSettingsRepository.KEY_SCREEN_FOCUS_LOCK, 0)
+        repo.refreshAll()
+        assertEquals(1, repo.dualScreenDisplayMode.value)
+        assertFalse(prefs.getBoolean(SystemSettingsRepository.PREF_SINGLE_SCREEN_FOCUS_OVERRIDE_ACTIVE, false))
+
+        // 3. Wake reapplication forces Mode 1 focus lock and must arm the override flag without clobbering saved 0
+        repo.reapplyTouchDisableForCurrentMode()
+        assertEquals(1, Settings.System.getInt(context.contentResolver, SystemSettingsRepository.KEY_SCREEN_FOCUS_LOCK, -1))
+        assertEquals(1, Settings.System.getInt(context.contentResolver, SystemSettingsRepository.KEY_ENABLE_SYSTEM_KEY_FOCUS_LOCK, -1))
+        assertTrue(prefs.getBoolean(SystemSettingsRepository.PREF_SINGLE_SCREEN_FOCUS_OVERRIDE_ACTIVE, false))
+
+        // 4. Returning to Mode 0 externally restores the original Dual-Screen baseline (1, 0)
+        Settings.System.putInt(context.contentResolver, SystemSettingsRepository.KEY_DUAL_SCREEN_DISPLAY_MODE, 0)
+        repo.refreshAll()
+        assertEquals(1, Settings.System.getInt(context.contentResolver, SystemSettingsRepository.KEY_SCREEN_FOCUS_LOCK, -1))
+        assertEquals(0, Settings.System.getInt(context.contentResolver, SystemSettingsRepository.KEY_ENABLE_SYSTEM_KEY_FOCUS_LOCK, -1))
+        assertFalse(prefs.getBoolean(SystemSettingsRepository.PREF_SINGLE_SCREEN_FOCUS_OVERRIDE_ACTIVE, false))
+
+        repo.unregister()
+    }
+
+    @Test
+    fun `reapplyTouchDisableForCurrentMode uses live display mode and restores instead of re-enabling lock when mode reset to 0`() {
+        val repo = SystemSettingsRepository(context)
+
+        Settings.System.putInt(context.contentResolver, SystemSettingsRepository.KEY_ENABLE_SYSTEM_KEY_FOCUS_LOCK, 0)
+        repo.setScreenFocusLock(0)
+        repo.setDualScreenDisplayMode(1)
+        assertEquals(1, repo.dualScreenDisplayMode.value)
+        assertEquals(1, Settings.System.getInt(context.contentResolver, SystemSettingsRepository.KEY_ENABLE_SYSTEM_KEY_FOCUS_LOCK, -1))
+
+        // External reset back to Mode 0 and focus lock 0 without calling refreshAll() first (stale _dualScreenDisplayMode == 1)
+        Settings.System.putInt(context.contentResolver, SystemSettingsRepository.KEY_DUAL_SCREEN_DISPLAY_MODE, 0)
+        Settings.System.putInt(context.contentResolver, SystemSettingsRepository.KEY_SCREEN_FOCUS_LOCK, 0)
+
+        repo.reapplyTouchDisableForCurrentMode()
+        assertEquals(0, repo.dualScreenDisplayMode.value)
+        assertEquals(0, Settings.System.getInt(context.contentResolver, SystemSettingsRepository.KEY_ENABLE_SYSTEM_KEY_FOCUS_LOCK, -1))
+        assertEquals("0,0", systemProps["sys.temp.disabled.touch"])
+
+        repo.unregister()
+    }
+
+    @Test
+    fun `setDualScreenDisplayMode switching from external single-screen mode preserves saved dual-screen Home and Back Focus Lock`() {
+        val repo = SystemSettingsRepository(context)
+        val prefs = DirectBootPrefs.open(context, SystemSettingsRepository.PREFS_NAME)
+
+        // 1. Dual-Screen baseline saved: Bottom Focus Locked (2), Home and Back Focus Lock OFF (0)
+        Settings.System.putInt(context.contentResolver, SystemSettingsRepository.KEY_DUAL_SCREEN_DISPLAY_MODE, 0)
+        Settings.System.putInt(context.contentResolver, SystemSettingsRepository.KEY_SCREEN_FOCUS_LOCK, 2)
+        Settings.System.putInt(context.contentResolver, SystemSettingsRepository.KEY_ENABLE_SYSTEM_KEY_FOCUS_LOCK, 0)
+        repo.refreshAll()
+
+        // 2. External single-screen entry sets Mode 1 and enable_system_key_focus_lock = 1 without BDSA override flag
+        Settings.System.putInt(context.contentResolver, SystemSettingsRepository.KEY_DUAL_SCREEN_DISPLAY_MODE, 1)
+        Settings.System.putInt(context.contentResolver, SystemSettingsRepository.KEY_ENABLE_SYSTEM_KEY_FOCUS_LOCK, 1)
+
+        // 3. Switching to Mode 2 via BDSA arms override without clobbering saved Dual-Screen baseline
+        repo.setDualScreenDisplayMode(2)
+        assertTrue(prefs.getBoolean(SystemSettingsRepository.PREF_SINGLE_SCREEN_FOCUS_OVERRIDE_ACTIVE, false))
+
+        // 4. Returning to Dual-Screen mode restores (2, 0) rather than latching 1
+        repo.setDualScreenDisplayMode(0)
+        assertEquals(2, Settings.System.getInt(context.contentResolver, SystemSettingsRepository.KEY_SCREEN_FOCUS_LOCK, -1))
+        assertEquals(0, Settings.System.getInt(context.contentResolver, SystemSettingsRepository.KEY_ENABLE_SYSTEM_KEY_FOCUS_LOCK, -1))
+        assertFalse(prefs.getBoolean(SystemSettingsRepository.PREF_SINGLE_SCREEN_FOCUS_OVERRIDE_ACTIVE, false))
+
+        repo.unregister()
+    }
+
+    @Test
+    fun `redundant setDualScreenDisplayMode(0) and restoreDualScreenFocusLock do not clobber live settings when override is inactive`() {
+        val repo = SystemSettingsRepository(context)
+        val prefs = DirectBootPrefs.open(context, SystemSettingsRepository.PREFS_NAME)
+
+        Settings.System.putInt(context.contentResolver, SystemSettingsRepository.KEY_DUAL_SCREEN_DISPLAY_MODE, 0)
+        Settings.System.putInt(context.contentResolver, SystemSettingsRepository.KEY_SCREEN_FOCUS_LOCK, 0)
+        Settings.System.putInt(context.contentResolver, SystemSettingsRepository.KEY_ENABLE_SYSTEM_KEY_FOCUS_LOCK, 0)
+        prefs.edit()
+            .putInt(SystemSettingsRepository.PREF_SAVED_DUAL_SCREEN_FOCUS_LOCK, 2)
+            .putInt(SystemSettingsRepository.PREF_SAVED_ENABLE_SYSTEM_KEY_FOCUS_LOCK, 1)
+            .putBoolean(SystemSettingsRepository.PREF_SINGLE_SCREEN_FOCUS_OVERRIDE_ACTIVE, false)
+            .commit()
+
+        repo.setDualScreenDisplayMode(0)
+        repo.restoreDualScreenFocusLock()
+
+        assertEquals(0, Settings.System.getInt(context.contentResolver, SystemSettingsRepository.KEY_SCREEN_FOCUS_LOCK, -1))
+        assertEquals(0, Settings.System.getInt(context.contentResolver, SystemSettingsRepository.KEY_ENABLE_SYSTEM_KEY_FOCUS_LOCK, -1))
+
+        repo.unregister()
+    }
+
+    @Test
     fun `setControllerStyle writes expected ABXY flip and gamepad layout settings`() {
         val repo = SystemSettingsRepository(context)
 

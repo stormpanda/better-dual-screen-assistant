@@ -306,6 +306,8 @@ class SystemSettingsRepository(private val context: Context) {
         }
     }
 
+    private val displayModeFocusLock = Any()
+
     @Volatile
     private var isTransitioningDisplayMode: Boolean = false
 
@@ -1442,23 +1444,25 @@ class SystemSettingsRepository(private val context: Context) {
         refreshDisplayBrightness: Boolean = true,
         refreshMegingiardTheme: Boolean = true
     ) {
-        val currentDisplayMode = getInt(KEY_DUAL_SCREEN_DISPLAY_MODE, 0)
-        var currentFocusLock = getInt(KEY_SCREEN_FOCUS_LOCK, 0)
-        _dualScreenDisplayMode.value = currentDisplayMode
-        if (!isTransitioningDisplayMode && currentDisplayMode == 0) {
-            val overrideActive = prefs.getBoolean(PREF_SINGLE_SCREEN_FOCUS_OVERRIDE_ACTIVE, false)
-            if (overrideActive) {
-                restoreDualScreenFocusLock()
-                currentFocusLock = _screenFocusLock.value
-            } else {
-                val currentEnableKeyFocus = getInt(KEY_ENABLE_SYSTEM_KEY_FOCUS_LOCK, 0)
-                prefs.edit()
-                    .putInt(PREF_SAVED_DUAL_SCREEN_FOCUS_LOCK, currentFocusLock)
-                    .putInt(PREF_SAVED_ENABLE_SYSTEM_KEY_FOCUS_LOCK, currentEnableKeyFocus)
-                    .apply()
+        synchronized(displayModeFocusLock) {
+            val currentDisplayMode = getInt(KEY_DUAL_SCREEN_DISPLAY_MODE, 0)
+            var currentFocusLock = getInt(KEY_SCREEN_FOCUS_LOCK, 0)
+            _dualScreenDisplayMode.value = currentDisplayMode
+            if (!isTransitioningDisplayMode && currentDisplayMode == 0) {
+                val overrideActive = prefs.getBoolean(PREF_SINGLE_SCREEN_FOCUS_OVERRIDE_ACTIVE, false)
+                if (overrideActive) {
+                    restoreDualScreenFocusLockLocked()
+                    currentFocusLock = _screenFocusLock.value
+                } else {
+                    val currentEnableKeyFocus = getInt(KEY_ENABLE_SYSTEM_KEY_FOCUS_LOCK, 0).coerceIn(0, 1)
+                    prefs.edit()
+                        .putInt(PREF_SAVED_DUAL_SCREEN_FOCUS_LOCK, currentFocusLock.coerceIn(0, 2))
+                        .putInt(PREF_SAVED_ENABLE_SYSTEM_KEY_FOCUS_LOCK, currentEnableKeyFocus)
+                        .apply()
+                }
             }
+            _screenFocusLock.value = currentFocusLock
         }
-        _screenFocusLock.value = currentFocusLock
         _performanceMode.value = getInt(KEY_PERFORMANCE_MODE, 0)
         _fanMode.value = getInt(KEY_FAN_MODE, 4)
         _fanSpeed.value = getInt(KEY_FAN_SPEED, 50)
@@ -1965,142 +1969,217 @@ class SystemSettingsRepository(private val context: Context) {
         }
     }
 
-    fun setDualScreenDisplayMode(mode: Int) {
-        val previousMode = getInt(KEY_DUAL_SCREEN_DISPLAY_MODE, _dualScreenDisplayMode.value)
-        isTransitioningDisplayMode = true
-        try {
-            if (previousMode == 0 && mode != 0) {
-                val overrideAlreadyActive =
-                    prefs.getBoolean(PREF_SINGLE_SCREEN_FOCUS_OVERRIDE_ACTIVE, false)
-                if (!overrideAlreadyActive) {
-                    val currentFocusLock = getInt(KEY_SCREEN_FOCUS_LOCK, _screenFocusLock.value)
-                    val currentEnableKeyFocus = getInt(KEY_ENABLE_SYSTEM_KEY_FOCUS_LOCK, 0)
-                    val currentPinMode = synchronized(imePinLock) {
-                        val pendingKeyguard = prefs.getInt(PREF_KEYGUARD_SAVED_IME_PIN_MODE, -1)
-                        if (pendingKeyguard >= 0) {
-                            pendingKeyguard
-                        } else {
-                            readPinScreenMode()
-                        }
-                    }
-                    val editor = prefs.edit()
-                        .putInt(PREF_SAVED_DUAL_SCREEN_FOCUS_LOCK, currentFocusLock)
-                        .putInt(PREF_SAVED_ENABLE_SYSTEM_KEY_FOCUS_LOCK, currentEnableKeyFocus)
-                        .putBoolean(PREF_SINGLE_SCREEN_FOCUS_OVERRIDE_ACTIVE, true)
-                    if (currentPinMode >= 0) {
-                        editor.putInt(PREF_SAVED_DUAL_SCREEN_IME_PIN_MODE, currentPinMode)
-                        if (!isKeyguardLockedNow() &&
-                            prefs.getInt(PREF_KEYGUARD_SAVED_IME_PIN_MODE, -1) < 0
-                        ) {
-                            editor.putInt(PREF_LAST_UNLOCKED_IME_PIN_MODE, currentPinMode)
-                        }
+    private fun ensureSingleScreenFocusOverrideSavedLocked(
+        previousDisplayMode: Int,
+        includeImePin: Boolean
+    ) {
+        val overrideAlreadyActive =
+            prefs.getBoolean(PREF_SINGLE_SCREEN_FOCUS_OVERRIDE_ACTIVE, false)
+        if (overrideAlreadyActive) return
+
+        val editor = prefs.edit()
+            .putBoolean(PREF_SINGLE_SCREEN_FOCUS_OVERRIDE_ACTIVE, true)
+        if (previousDisplayMode == 0) {
+            val currentFocusLock = getInt(KEY_SCREEN_FOCUS_LOCK, _screenFocusLock.value).coerceIn(0, 2)
+            val currentEnableKeyFocus = getInt(KEY_ENABLE_SYSTEM_KEY_FOCUS_LOCK, 0).coerceIn(0, 1)
+            editor
+                .putInt(PREF_SAVED_DUAL_SCREEN_FOCUS_LOCK, currentFocusLock)
+                .putInt(PREF_SAVED_ENABLE_SYSTEM_KEY_FOCUS_LOCK, currentEnableKeyFocus)
+            if (includeImePin) {
+                val currentPinMode = synchronized(imePinLock) {
+                    val pendingKeyguard = prefs.getInt(PREF_KEYGUARD_SAVED_IME_PIN_MODE, -1)
+                    if (pendingKeyguard >= 0) {
+                        pendingKeyguard
                     } else {
-                        editor.putInt(PREF_SAVED_DUAL_SCREEN_IME_PIN_MODE, -1)
+                        readPinScreenMode()
                     }
-                    editor.apply()
+                }
+                if (currentPinMode >= 0) {
+                    editor.putInt(PREF_SAVED_DUAL_SCREEN_IME_PIN_MODE, currentPinMode)
+                    if (!isKeyguardLockedNow() &&
+                        prefs.getInt(PREF_KEYGUARD_SAVED_IME_PIN_MODE, -1) < 0
+                    ) {
+                        editor.putInt(PREF_LAST_UNLOCKED_IME_PIN_MODE, currentPinMode)
+                    }
+                } else {
+                    editor.putInt(PREF_SAVED_DUAL_SCREEN_IME_PIN_MODE, -1)
                 }
             }
-            when (mode) {
-                0 -> {
-                    val overrideWasActive =
-                        prefs.getBoolean(PREF_SINGLE_SCREEN_FOCUS_OVERRIDE_ACTIVE, false)
-                    val savedDualPinMode = prefs.getInt(PREF_SAVED_DUAL_SCREEN_IME_PIN_MODE, -1)
-                    restoreDualScreenFocusLock()
-                    prefs.edit().putInt(PREF_SAVED_DUAL_SCREEN_IME_PIN_MODE, -1).apply()
-                    PrivilegedBridge.putSystemSettingInt(context, KEY_DUAL_SCREEN_DISPLAY_MODE, 0)
-                    _dualScreenDisplayMode.value = 0
-                    val touchProp = if (_touchLockEnabled.value) "0,1" else "0,0"
-                    PrivilegedBridge.setSystemProperty("sys.temp.disabled.touch", touchProp)
-                    if (overrideWasActive && savedDualPinMode >= 0) {
-                        synchronized(imePinLock) {
-                            if (isKeyguardLockedNow()) {
-                                if (prefs.getInt(PREF_KEYGUARD_SAVED_IME_PIN_MODE, -1) < 0) {
-                                    prefs.edit()
-                                        .putInt(PREF_KEYGUARD_SAVED_IME_PIN_MODE, savedDualPinMode)
-                                        .apply()
+        } else {
+            if (!prefs.contains(PREF_SAVED_DUAL_SCREEN_FOCUS_LOCK)) {
+                editor.putInt(PREF_SAVED_DUAL_SCREEN_FOCUS_LOCK, 0)
+            }
+            if (!prefs.contains(PREF_SAVED_ENABLE_SYSTEM_KEY_FOCUS_LOCK)) {
+                editor.putInt(PREF_SAVED_ENABLE_SYSTEM_KEY_FOCUS_LOCK, 0)
+            }
+        }
+        editor.commit()
+    }
+
+    private fun restoreDualScreenFocusLockLocked() {
+        val wasTransitioning = isTransitioningDisplayMode
+        isTransitioningDisplayMode = true
+        try {
+            val restoredFocusLock = prefs.getInt(PREF_SAVED_DUAL_SCREEN_FOCUS_LOCK, 0).coerceIn(0, 2)
+            val restoredEnableKeyFocus = prefs.getInt(
+                PREF_SAVED_ENABLE_SYSTEM_KEY_FOCUS_LOCK,
+                0
+            ).coerceIn(0, 1)
+            PrivilegedBridge.putSystemSettingInt(context, KEY_SCREEN_FOCUS_LOCK, restoredFocusLock)
+            PrivilegedBridge.putSystemSettingInt(
+                context,
+                KEY_ENABLE_SYSTEM_KEY_FOCUS_LOCK,
+                restoredEnableKeyFocus
+            )
+            prefs.edit()
+                .putBoolean(PREF_SINGLE_SCREEN_FOCUS_OVERRIDE_ACTIVE, false)
+                .commit()
+            _screenFocusLock.value = restoredFocusLock
+        } finally {
+            isTransitioningDisplayMode = wasTransitioning
+        }
+    }
+
+    private fun applySingleScreenFocusOverrideLocked(
+        targetFocusLock: Int,
+        previousDisplayMode: Int
+    ) {
+        ensureSingleScreenFocusOverrideSavedLocked(
+            previousDisplayMode = previousDisplayMode,
+            includeImePin = false
+        )
+        val wasTransitioning = isTransitioningDisplayMode
+        isTransitioningDisplayMode = true
+        try {
+            PrivilegedBridge.putSystemSettingInt(context, KEY_SCREEN_FOCUS_LOCK, targetFocusLock)
+            PrivilegedBridge.putSystemSettingInt(context, KEY_ENABLE_SYSTEM_KEY_FOCUS_LOCK, 1)
+            _screenFocusLock.value = targetFocusLock
+        } finally {
+            isTransitioningDisplayMode = wasTransitioning
+        }
+    }
+
+    fun setDualScreenDisplayMode(mode: Int) {
+        synchronized(displayModeFocusLock) {
+            val previousMode = getInt(KEY_DUAL_SCREEN_DISPLAY_MODE, _dualScreenDisplayMode.value)
+            isTransitioningDisplayMode = true
+            try {
+                if (mode != 0) {
+                    ensureSingleScreenFocusOverrideSavedLocked(
+                        previousDisplayMode = previousMode,
+                        includeImePin = previousMode == 0
+                    )
+                }
+                when (mode) {
+                    0 -> {
+                        val overrideWasActive =
+                            prefs.getBoolean(PREF_SINGLE_SCREEN_FOCUS_OVERRIDE_ACTIVE, false)
+                        val savedDualPinMode = prefs.getInt(PREF_SAVED_DUAL_SCREEN_IME_PIN_MODE, -1)
+                        if (overrideWasActive) {
+                            restoreDualScreenFocusLockLocked()
+                        }
+                        prefs.edit().putInt(PREF_SAVED_DUAL_SCREEN_IME_PIN_MODE, -1).apply()
+                        PrivilegedBridge.putSystemSettingInt(context, KEY_DUAL_SCREEN_DISPLAY_MODE, 0)
+                        _dualScreenDisplayMode.value = 0
+                        val touchProp = if (_touchLockEnabled.value) "0,1" else "0,0"
+                        PrivilegedBridge.setSystemProperty("sys.temp.disabled.touch", touchProp)
+                        if (overrideWasActive && savedDualPinMode >= 0) {
+                            synchronized(imePinLock) {
+                                if (isKeyguardLockedNow()) {
+                                    if (prefs.getInt(PREF_KEYGUARD_SAVED_IME_PIN_MODE, -1) < 0) {
+                                        prefs.edit()
+                                            .putInt(PREF_KEYGUARD_SAVED_IME_PIN_MODE, savedDualPinMode)
+                                            .apply()
+                                    }
+                                    writePinScreenMode(0)
+                                } else {
+                                    writePinScreenMode(savedDualPinMode)
                                 }
-                                writePinScreenMode(0)
-                            } else {
-                                writePinScreenMode(savedDualPinMode)
                             }
                         }
                     }
+                    1 -> {
+                        _touchLockEnabled.value = false
+                        PrivilegedBridge.putSystemSettingInt(context, KEY_DUAL_SCREEN_DISPLAY_MODE, 1)
+                        _dualScreenDisplayMode.value = 1
+                        PrivilegedBridge.putSystemSettingInt(context, KEY_SCREEN_FOCUS_LOCK, 1)
+                        PrivilegedBridge.putSystemSettingInt(context, KEY_ENABLE_SYSTEM_KEY_FOCUS_LOCK, 1)
+                        PrivilegedBridge.setSystemProperty("sys.temp.disabled.touch", "0,1")
+                        writePinScreenMode(0)
+                        _screenFocusLock.value = 1
+                    }
+                    2 -> {
+                        _touchLockEnabled.value = false
+                        PrivilegedBridge.putSystemSettingInt(context, KEY_DUAL_SCREEN_DISPLAY_MODE, 2)
+                        _dualScreenDisplayMode.value = 2
+                        PrivilegedBridge.putSystemSettingInt(context, KEY_SCREEN_FOCUS_LOCK, 2)
+                        PrivilegedBridge.putSystemSettingInt(context, KEY_ENABLE_SYSTEM_KEY_FOCUS_LOCK, 1)
+                        PrivilegedBridge.setSystemProperty("sys.temp.disabled.touch", "1,0")
+                        writePinScreenMode(0)
+                        _screenFocusLock.value = 2
+                    }
                 }
-                1 -> {
-                    _touchLockEnabled.value = false
-                    PrivilegedBridge.putSystemSettingInt(context, KEY_DUAL_SCREEN_DISPLAY_MODE, 1)
-                    _dualScreenDisplayMode.value = 1
-                    PrivilegedBridge.putSystemSettingInt(context, KEY_SCREEN_FOCUS_LOCK, 1)
-                    PrivilegedBridge.putSystemSettingInt(context, KEY_ENABLE_SYSTEM_KEY_FOCUS_LOCK, 1)
-                    PrivilegedBridge.setSystemProperty("sys.temp.disabled.touch", "0,1")
-                    writePinScreenMode(0)
-                    _screenFocusLock.value = 1
-                }
-                2 -> {
-                    _touchLockEnabled.value = false
-                    PrivilegedBridge.putSystemSettingInt(context, KEY_DUAL_SCREEN_DISPLAY_MODE, 2)
-                    _dualScreenDisplayMode.value = 2
-                    PrivilegedBridge.putSystemSettingInt(context, KEY_SCREEN_FOCUS_LOCK, 2)
-                    PrivilegedBridge.putSystemSettingInt(context, KEY_ENABLE_SYSTEM_KEY_FOCUS_LOCK, 1)
-                    PrivilegedBridge.setSystemProperty("sys.temp.disabled.touch", "1,0")
-                    writePinScreenMode(0)
-                    _screenFocusLock.value = 2
-                }
+            } finally {
+                isTransitioningDisplayMode = false
             }
-        } finally {
-            isTransitioningDisplayMode = false
         }
     }
 
     fun restoreDualScreenFocusLock() {
-        val restoredFocusLock = prefs.getInt(PREF_SAVED_DUAL_SCREEN_FOCUS_LOCK, 0).coerceIn(0, 2)
-        val restoredEnableKeyFocus = prefs.getInt(
-            PREF_SAVED_ENABLE_SYSTEM_KEY_FOCUS_LOCK,
-            0
-        ).coerceIn(0, 1)
-        PrivilegedBridge.putSystemSettingInt(context, KEY_SCREEN_FOCUS_LOCK, restoredFocusLock)
-        PrivilegedBridge.putSystemSettingInt(
-            context,
-            KEY_ENABLE_SYSTEM_KEY_FOCUS_LOCK,
-            restoredEnableKeyFocus
-        )
-        prefs.edit()
-            .putBoolean(PREF_SINGLE_SCREEN_FOCUS_OVERRIDE_ACTIVE, false)
-            .apply()
-        _screenFocusLock.value = restoredFocusLock
+        synchronized(displayModeFocusLock) {
+            if (!prefs.getBoolean(PREF_SINGLE_SCREEN_FOCUS_OVERRIDE_ACTIVE, false)) return
+            restoreDualScreenFocusLockLocked()
+        }
     }
 
     fun reapplyTouchDisableForCurrentMode() {
-        when (_dualScreenDisplayMode.value) {
-            0 -> {
-                val touchProp = if (_touchLockEnabled.value) "0,1" else "0,0"
-                PrivilegedBridge.setSystemProperty("sys.temp.disabled.touch", touchProp)
+        synchronized(displayModeFocusLock) {
+            val liveMode = getInt(KEY_DUAL_SCREEN_DISPLAY_MODE, _dualScreenDisplayMode.value)
+            if (liveMode != _dualScreenDisplayMode.value) {
+                _dualScreenDisplayMode.value = liveMode
             }
-            1 -> {
-                PrivilegedBridge.setSystemProperty("sys.temp.disabled.touch", "0,1")
-                if (getInt(KEY_SCREEN_FOCUS_LOCK, 1) != 1) {
-                    PrivilegedBridge.putSystemSettingInt(context, KEY_SCREEN_FOCUS_LOCK, 1)
-                    PrivilegedBridge.putSystemSettingInt(context, KEY_ENABLE_SYSTEM_KEY_FOCUS_LOCK, 1)
+            when (liveMode) {
+                0 -> {
+                    if (prefs.getBoolean(PREF_SINGLE_SCREEN_FOCUS_OVERRIDE_ACTIVE, false)) {
+                        restoreDualScreenFocusLockLocked()
+                    }
+                    val touchProp = if (_touchLockEnabled.value) "0,1" else "0,0"
+                    PrivilegedBridge.setSystemProperty("sys.temp.disabled.touch", touchProp)
                 }
-            }
-            2 -> {
-                PrivilegedBridge.setSystemProperty("sys.temp.disabled.touch", "1,0")
-                if (getInt(KEY_SCREEN_FOCUS_LOCK, 2) != 2) {
-                    PrivilegedBridge.putSystemSettingInt(context, KEY_SCREEN_FOCUS_LOCK, 2)
-                    PrivilegedBridge.putSystemSettingInt(context, KEY_ENABLE_SYSTEM_KEY_FOCUS_LOCK, 1)
+                1 -> {
+                    PrivilegedBridge.setSystemProperty("sys.temp.disabled.touch", "0,1")
+                    if (getInt(KEY_SCREEN_FOCUS_LOCK, 1) != 1) {
+                        applySingleScreenFocusOverrideLocked(
+                            targetFocusLock = 1,
+                            previousDisplayMode = liveMode
+                        )
+                    }
+                }
+                2 -> {
+                    PrivilegedBridge.setSystemProperty("sys.temp.disabled.touch", "1,0")
+                    if (getInt(KEY_SCREEN_FOCUS_LOCK, 2) != 2) {
+                        applySingleScreenFocusOverrideLocked(
+                            targetFocusLock = 2,
+                            previousDisplayMode = liveMode
+                        )
+                    }
                 }
             }
         }
     }
 
     fun setScreenFocusLock(mode: Int) {
-        val normalized = mode.coerceIn(0, 2)
-        PrivilegedBridge.putSystemSettingInt(context, KEY_SCREEN_FOCUS_LOCK, normalized)
-        _screenFocusLock.value = normalized
-        if (_dualScreenDisplayMode.value == 0) {
-            prefs.edit()
-                .putInt(PREF_SAVED_DUAL_SCREEN_FOCUS_LOCK, normalized)
-                .apply()
+        synchronized(displayModeFocusLock) {
+            val normalized = mode.coerceIn(0, 2)
+            PrivilegedBridge.putSystemSettingInt(context, KEY_SCREEN_FOCUS_LOCK, normalized)
+            _screenFocusLock.value = normalized
+            if (getInt(KEY_DUAL_SCREEN_DISPLAY_MODE, _dualScreenDisplayMode.value) == 0 &&
+                !prefs.getBoolean(PREF_SINGLE_SCREEN_FOCUS_OVERRIDE_ACTIVE, false)
+            ) {
+                prefs.edit()
+                    .putInt(PREF_SAVED_DUAL_SCREEN_FOCUS_LOCK, normalized)
+                    .apply()
+            }
         }
     }
 
