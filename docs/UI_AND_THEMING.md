@@ -169,6 +169,8 @@ Stock vector drawables (`ic_mode_dual`, `ic_brightness_top`, `ic_volume_bottom`,
 
 The top-screen Companion App (`MainActivity`) is built on the **Megingiard** gamepad design system (`app/src/main/java/com/stormpanda/megingiard/ui/`).
 
+The language picker under **General → Language** shows each language in its own script. Simplified Chinese (`简体中文`, `zh-CN`) and Traditional Chinese (`繁體中文 (台灣)`, `zh-TW`) are separate choices. **System Default** clears the app override so both screens follow Android again.
+
 ### 4.1 `GamepadTwoPaneScaffold` & `GamepadDeck`
 
 [`GamepadTwoPaneScaffold`](file:///Users/maikthomalla/Development/better-dual-screen-assistant/app/src/main/java/com/stormpanda/megingiard/ui/GamepadScaffold.kt) structures the screen into:
