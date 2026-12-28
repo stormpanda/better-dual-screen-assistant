@@ -718,6 +718,7 @@ class PrivilegedBridgeTest {
     fun `OS theme state survives helper reconnect, retries failed applies, and handles reassert responses`() {
         PrivilegedBridge.resetForTesting()
         var applyCalls = 0
+        val applyReconcileFlags = java.util.Collections.synchronizedList(mutableListOf<Boolean>())
         var clearCalls = 0
         var reassertCalls = 0
         var applyResult = 0
@@ -731,6 +732,14 @@ class PrivilegedBridgeTest {
                 }
                 PrivilegedHelperMain.TRANSACTION_APPLY_OS_THEME -> {
                     data.enforceInterface(PrivilegedHelperMain.DESCRIPTOR)
+                    data.createStringArray()
+                    data.createIntArray()
+                    data.readInt()
+                    data.readInt()
+                    data.readString()
+                    data.readString()
+                    val reconcileOnly = if (data.dataAvail() >= 4) data.readInt() != 0 else false
+                    applyReconcileFlags.add(reconcileOnly)
                     applyCalls++
                     reply.writeNoException()
                     reply.writeInt(applyResult)
@@ -764,14 +773,22 @@ class PrivilegedBridgeTest {
         )
         awaitCondition { applyCalls == 1 }
         assertTrue(PrivilegedBridge.hasActiveOsThemeRequest())
+        assertEquals(listOf(false), applyReconcileFlags.toList())
+
+        // Helper reconnect while active request is still undelivered performs a full apply (reconcileOnly = false)
+        val helper1b = makeHelper()
+        PrivilegedBridge.onHelperBinderReceived(helper1b)
+        awaitCondition { applyCalls == 2 }
+        assertEquals(listOf(false, false), applyReconcileFlags.toList())
 
         applyResult = 1
         var reassertCallbackCount = 0
         PrivilegedBridge.reassertOsThemeIfNeeded(context) { reassertCallbackCount++ }
-        awaitCondition { applyCalls == 2 && reassertCallbackCount == 1 }
+        awaitCondition { applyCalls == 3 && reassertCallbackCount == 1 }
         assertEquals(0, reassertCalls)
+        assertEquals(listOf(false, false, false), applyReconcileFlags.toList())
 
-        // 2. HEALTHY -> callback not invoked; REASSERTED -> callback invoked; INACTIVE -> full re-apply
+        // 2. HEALTHY -> callback not invoked; REASSERTED -> callback invoked; INACTIVE -> reconcile-only re-hydrate
         reassertResult = PrivilegedHelperMain.OS_THEME_REASSERT_HEALTHY
         PrivilegedBridge.reassertOsThemeIfNeeded(context) { reassertCallbackCount++ }
         awaitCondition { reassertCalls == 1 }
@@ -783,12 +800,14 @@ class PrivilegedBridgeTest {
 
         reassertResult = PrivilegedHelperMain.OS_THEME_REASSERT_INACTIVE
         PrivilegedBridge.reassertOsThemeIfNeeded(context) { reassertCallbackCount++ }
-        awaitCondition { reassertCalls == 3 && applyCalls == 3 && reassertCallbackCount == 3 }
+        awaitCondition { reassertCalls == 3 && applyCalls == 4 && reassertCallbackCount == 3 }
+        assertEquals(true, applyReconcileFlags.last())
 
-        // 3. Helper restart/reconnect replays active OS theme even though it was already delivered to helper1
+        // 3. Helper restart/reconnect for an already-delivered active OS theme sends reconcileOnly = true
         val helper2 = makeHelper()
         PrivilegedBridge.onHelperBinderReceived(helper2)
-        awaitCondition { applyCalls == 4 }
+        awaitCondition { applyCalls == 5 }
+        assertEquals(true, applyReconcileFlags.last())
 
         // 4. Delivered clearOsThemeOverlay clears desired state and is NOT replayed on subsequent reconnects
         PrivilegedBridge.clearOsThemeOverlay(context, 2, "")
@@ -798,7 +817,7 @@ class PrivilegedBridgeTest {
         PrivilegedBridge.onHelperBinderReceived(helper3)
         Thread.sleep(60L)
         assertEquals(1, clearCalls)
-        assertEquals(4, applyCalls)
+        assertEquals(5, applyCalls)
     }
 
     @Test

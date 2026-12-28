@@ -222,8 +222,9 @@ object PrivilegedBridge {
         }
         desiredOsThemeRequest?.let { req ->
             if (req.apply || lastDeliveredOsThemeRequest !== req) {
+                val reconcileOnly = req.apply && lastDeliveredOsThemeRequest === req
                 scope.launch {
-                    if (dispatchOsThemeRequestToBinder(binder, req)) {
+                    if (dispatchOsThemeRequestToBinder(binder, req, reconcileOnly = reconcileOnly)) {
                         if (desiredOsThemeRequest === req) {
                             if (req.apply) {
                                 lastDeliveredOsThemeRequest = req
@@ -1815,7 +1816,7 @@ object PrivilegedBridge {
                     onReasserted?.invoke()
                 }
                 PrivilegedHelperMain.OS_THEME_REASSERT_INACTIVE -> {
-                    if (dispatchOsThemeRequestToBinder(binder, req)) {
+                    if (dispatchOsThemeRequestToBinder(binder, req, reconcileOnly = true)) {
                         if (desiredOsThemeRequest === req) {
                             lastDeliveredOsThemeRequest = req
                         }
@@ -1854,7 +1855,8 @@ object PrivilegedBridge {
 
     private fun dispatchOsThemeRequestToBinder(
         binder: IBinder,
-        req: OsThemeRequest
+        req: OsThemeRequest,
+        reconcileOnly: Boolean = false
     ): Boolean {
         val data = Parcel.obtain()
         val reply = Parcel.obtain()
@@ -1867,6 +1869,7 @@ object PrivilegedBridge {
                 data.writeInt(req.savedNightMode)
                 data.writeString(req.injectedThemeJson)
                 data.writeString(req.savedThemeJson)
+                data.writeInt(if (reconcileOnly) 1 else 0)
                 if (!binder.transact(PrivilegedHelperMain.TRANSACTION_APPLY_OS_THEME, data, reply, 0)) {
                     return false
                 }

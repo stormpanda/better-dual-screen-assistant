@@ -1638,6 +1638,97 @@ class PrivilegedBinderProviderAndHelperTest {
     }
 
     @Test
+    fun `HelperBinder TRANSACTION_APPLY_OS_THEME with reconcileOnly hydrates healthy overlays without recommitting and self-heals drifted overlays`() {
+        val helperBinder = createAuthorizedHelperBinder()
+        var commitCount = 0
+        var overlayStack: List<PrivilegedHelperMain.OverlayStackEntry> = listOf(
+            PrivilegedHelperMain.OverlayStackEntry("com.android.systemui", "accent", true),
+            PrivilegedHelperMain.OverlayStackEntry("com.android.shell", "os_theme", true)
+        )
+        helperBinder.commitOsThemeOverlaysOverride = { _, _ ->
+            commitCount++
+            true
+        }
+        helperBinder.androidOverlayInfosOverride = { overlayStack }
+
+        fun sendApplyOsTheme(
+            names: Array<String>,
+            colors: IntArray,
+            reconcileOnly: Boolean
+        ): Int {
+            val data = Parcel.obtain().apply {
+                writeInterfaceToken(PrivilegedHelperMain.DESCRIPTOR)
+                writeStringArray(names)
+                writeIntArray(colors)
+                writeInt(2)
+                writeInt(2)
+                writeString("")
+                writeString("")
+                writeInt(if (reconcileOnly) 1 else 0)
+            }
+            val reply = Parcel.obtain()
+            assertTrue(helperBinder.transact(PrivilegedHelperMain.TRANSACTION_APPLY_OS_THEME, data, reply, 0))
+            reply.setDataPosition(0)
+            reply.readException()
+            val result = reply.readInt()
+            data.recycle()
+            reply.recycle()
+            return result
+        }
+
+        fun sendReassert(): Int {
+            val data = Parcel.obtain().apply {
+                writeInterfaceToken(PrivilegedHelperMain.DESCRIPTOR)
+            }
+            val reply = Parcel.obtain()
+            assertTrue(
+                helperBinder.transact(
+                    PrivilegedHelperMain.TRANSACTION_REASSERT_OS_THEME_IF_NEEDED,
+                    data,
+                    reply,
+                    0
+                )
+            )
+            reply.setDataPosition(0)
+            reply.readException()
+            val status = reply.readInt()
+            data.recycle()
+            reply.recycle()
+            return status
+        }
+
+        val sampleNames = arrayOf("android:color/system_accent1_100")
+        val sampleColors = intArrayOf(0xFFCC0000.toInt())
+
+        // 1. Healthy stack + reconcileOnly = true -> skips OverlayManager.commit() and hydrates worker state
+        assertEquals(1, sendApplyOsTheme(sampleNames, sampleColors, reconcileOnly = true))
+        assertEquals(0, commitCount)
+
+        // Hydrated worker reports HEALTHY on reassert and can self-heal if stack later drifts
+        assertEquals(PrivilegedHelperMain.OS_THEME_REASSERT_HEALTHY, sendReassert())
+        assertEquals(0, commitCount)
+
+        overlayStack = listOf(
+            PrivilegedHelperMain.OverlayStackEntry("com.android.shell", "os_theme", true),
+            PrivilegedHelperMain.OverlayStackEntry("com.android.systemui", "accent", true)
+        )
+        assertEquals(PrivilegedHelperMain.OS_THEME_REASSERT_REASSERTED, sendReassert())
+        assertEquals(1, commitCount)
+
+        // 2. Drifted stack + reconcileOnly = true -> commits once to self-heal
+        assertEquals(1, sendApplyOsTheme(sampleNames, sampleColors, reconcileOnly = true))
+        assertEquals(2, commitCount)
+
+        // 3. Healthy stack + reconcileOnly = false -> explicit apply still commits unconditionally
+        overlayStack = listOf(
+            PrivilegedHelperMain.OverlayStackEntry("com.android.systemui", "accent", true),
+            PrivilegedHelperMain.OverlayStackEntry("com.android.shell", "os_theme", true)
+        )
+        assertEquals(1, sendApplyOsTheme(sampleNames, sampleColors, reconcileOnly = false))
+        assertEquals(3, commitCount)
+    }
+
+    @Test
     fun `isOsThemeOverlayHealthy checks enabled state and priority relative to SystemUI Monet overlays`() {
         assertFalse(PrivilegedHelperMain.isOsThemeOverlayHealthy(emptyList()))
 

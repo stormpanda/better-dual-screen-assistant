@@ -94,7 +94,7 @@ object PrivilegedHelperMain {
     const val TRANSACTION_SET_FPS_TRACKING_ACTIVE = IBinder.FIRST_CALL_TRANSACTION + 34
     const val TRANSACTION_SET_DEVICE_INTERACTIVE = IBinder.FIRST_CALL_TRANSACTION + 35
 
-    const val HELPER_PROTOCOL_VERSION = 31
+    const val HELPER_PROTOCOL_VERSION = 32
     const val OS_THEME_REASSERT_HEALTHY = 0
     const val OS_THEME_REASSERT_REASSERTED = 1
     const val OS_THEME_REASSERT_INACTIVE = 2
@@ -1289,6 +1289,7 @@ object PrivilegedHelperMain {
                         val savedNightMode = data.readInt()
                         val injectedThemeJson = data.readString() ?: ""
                         val savedThemeJson = data.readString() ?: ""
+                        val reconcileOnly = if (data.dataAvail() >= 4) data.readInt() != 0 else false
                         val callingToken = Binder.clearCallingIdentity()
                         val applied = try {
                             applyOsThemeOverlayInternal(
@@ -1297,7 +1298,8 @@ object PrivilegedHelperMain {
                                 targetNightMode = targetNightMode,
                                 savedNightMode = savedNightMode,
                                 injectedThemeJson = injectedThemeJson,
-                                savedThemeJson = savedThemeJson
+                                savedThemeJson = savedThemeJson,
+                                reconcileOnly = reconcileOnly
                             )
                         } finally {
                             Binder.restoreCallingIdentity(callingToken)
@@ -2767,7 +2769,8 @@ object PrivilegedHelperMain {
             targetNightMode: Int,
             savedNightMode: Int,
             @Suppress("UNUSED_PARAMETER") injectedThemeJson: String,
-            savedThemeJson: String
+            savedThemeJson: String,
+            reconcileOnly: Boolean = false
         ): Boolean = synchronized(osThemeLock) {
             mainHandler.removeCallbacks(finishThemeJsonRestoreRunnable)
             pendingThemeRestoreJson = ""
@@ -2788,6 +2791,13 @@ object PrivilegedHelperMain {
             if (resourceNames.isNotEmpty() && resourceNames.size == colorValues.size) {
                 lastOverlayResourceNames = resourceNames
                 lastOverlayColorValues = colorValues
+                if (reconcileOnly) {
+                    val entries = getAndroidOverlayStackInternal()
+                    if (entries != null && isOsThemeOverlayHealthy(entries)) {
+                        osThemeOverlayActive = true
+                        return@synchronized true
+                    }
+                }
                 val committed = commitOsThemeFabricatedOverlays(resourceNames, colorValues)
                 osThemeOverlayActive = committed
                 return@synchronized committed
@@ -2801,11 +2811,15 @@ object PrivilegedHelperMain {
                     osThemeOverlayActive = false
                 }
                 val currentThemeJson = getSecureSettingInternal(KEY_THEME_CUSTOMIZATION_PACKAGES)
-                if (hadOverlay ||
-                    currentThemeJson.contains("\"999\"") ||
-                    savedStockThemeJson.isNotBlank() ||
-                    savedThemeJson.isNotBlank()
-                ) {
+                val needsRestoreJson = if (reconcileOnly) {
+                    hadOverlay || currentThemeJson.contains("\"999\"")
+                } else {
+                    hadOverlay ||
+                        currentThemeJson.contains("\"999\"") ||
+                        savedStockThemeJson.isNotBlank() ||
+                        savedThemeJson.isNotBlank()
+                }
+                if (needsRestoreJson) {
                     restoreStockThemeJsonInternal(savedThemeJson)
                 }
                 return@synchronized true
