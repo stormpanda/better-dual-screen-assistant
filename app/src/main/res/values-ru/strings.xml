@@ -534,6 +534,8 @@
     <string name="settings_qs_third_party_empty_desc">Установите совместимый APK стороннего плагина, чтобы добавить сюда пользовательские переключатели.</string>
     <string name="settings_qs_third_party_tile_desc_format">%1$s • %2$s</string>
     <string name="settings_qs_third_party_plugin_disabled_desc">%1$s — плагин отключён в разделе «Настройки → Плагины»</string>
+    <string name="settings_broadcast_item_recents_title">Недавние приложения</string>
+    <string name="settings_broadcast_item_recents_desc">Действие: %1$s\nПараметры: display = bottom | top (по умолчанию: bottom)</string>
     <string name="settings_broadcast_item_microphone_title">Микрофон</string>
     <string name="settings_broadcast_item_microphone_desc">Действие: %1$s\nПараметры: mode = on | off | mute | unmute | toggle (по умолчанию: toggle)</string>
     <string name="toast_microphone_enabled">Микрофон: ВКЛ</string>

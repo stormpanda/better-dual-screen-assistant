@@ -516,6 +516,8 @@
     <string name="settings_qs_third_party_empty_desc">安裝相容的第三方外掛 APK 即可在此新增自訂圖塊。</string>
     <string name="settings_qs_third_party_tile_desc_format">%1$s • %2$s</string>
     <string name="settings_qs_third_party_plugin_disabled_desc">%1$s — 外掛已於「設定 → 外掛」中停用</string>
+    <string name="settings_broadcast_item_recents_title">最近使用的應用程式</string>
+    <string name="settings_broadcast_item_recents_desc">動作：%1$s\n參數：display = bottom | top（預設 bottom）</string>
     <string name="settings_broadcast_item_microphone_title">麥克風</string>
     <string name="settings_broadcast_item_microphone_desc">動作：%1$s\n參數：mode = on | off | mute | unmute | toggle（預設 toggle）</string>
     <string name="toast_microphone_enabled">麥克風：開啟</string>

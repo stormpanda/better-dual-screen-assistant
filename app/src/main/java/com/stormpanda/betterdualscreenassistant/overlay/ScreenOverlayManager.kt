@@ -706,6 +706,10 @@ class ScreenOverlayManager(
         }
     }
 
+    fun showRecentAppsOnDisplay(displayId: Int) {
+        overviewProxyClient.showOverviewOnDisplay(displayId)
+    }
+
     /**
      * Called when the device screen turns off or wakes up so brightness is restored prior to sleep
      * (on AYN Thor) or backlight power is re-asserted on wake (on Retroid Pocket Duo).

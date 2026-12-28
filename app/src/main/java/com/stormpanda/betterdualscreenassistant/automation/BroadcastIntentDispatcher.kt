@@ -14,7 +14,7 @@ import com.stormpanda.betterdualscreenassistant.system.SystemSettingsRepository
  * - Screen awake & unlocked gate (`isDeviceInteractive && !isKeyguardLocked`)
  * - Mandatory toast feedback for Screenshot & Screen Record (privacy invariant)
  * - Configurable toast feedback for display/hardware actions (`broadcastIntentsToastEnabled`)
- * - Silent handling (no toast) for Overlay show/hide/toggle
+ * - Silent handling (no toast) for Overlay show/hide/toggle and Recents
  * - Zero artificial time-based cooldowns
  */
 class BroadcastIntentDispatcher(
@@ -47,6 +47,7 @@ class BroadcastIntentDispatcher(
         fun stopScreenRecording()
         fun hideAssistantOverlay(immediate: Boolean)
         fun showAssistantOverlay(initialTab: Int?)
+        fun showRecents(displayId: Int)
         fun wakeBottomScreen()
         fun setDualScreenDisplayMode(mode: Int)
         fun swapScreens(showToast: Boolean)
@@ -72,6 +73,7 @@ class BroadcastIntentDispatcher(
             BroadcastIntentContract.ACTION_DISPLAY_MODE -> handleDisplayMode(intent)
             BroadcastIntentContract.ACTION_SWAP_SCREENS -> handleSwapScreens()
             BroadcastIntentContract.ACTION_OVERLAY -> handleOverlay(intent)
+            BroadcastIntentContract.ACTION_RECENTS -> handleRecents(intent)
             BroadcastIntentContract.ACTION_BRIGHTNESS -> handleBrightness(intent)
             BroadcastIntentContract.ACTION_CONTROLLER_STYLE -> handleControllerStyle(intent)
             BroadcastIntentContract.ACTION_TRIGGER_MODE -> handleTriggerMode(intent)
@@ -198,6 +200,34 @@ class BroadcastIntentDispatcher(
             }
         }
         return true
+    }
+
+    private fun handleRecents(intent: Intent): Boolean {
+        val rawDisplay = BroadcastIntentContract.getNormalizedStringExtra(
+            intent,
+            BroadcastIntentContract.EXTRA_DISPLAY
+        )
+        val profile = host.profile
+        return when (rawDisplay) {
+            null, "bottom" -> {
+                if (host.isBottomScreenBlanked || host.dualScreenDisplayMode == 1) {
+                    host.wakeBottomScreen()
+                }
+                if (host.isAssistantShowing) {
+                    host.hideAssistantOverlay(immediate = false)
+                }
+                host.showRecents(profile.bottomDisplayId)
+                true
+            }
+            "top" -> {
+                if (host.isTopScreenBlanked || host.dualScreenDisplayMode == 2) {
+                    host.setDualScreenDisplayMode(0)
+                }
+                host.showRecents(profile.topDisplayId)
+                true
+            }
+            else -> false
+        }
     }
 
     private fun handleBrightness(intent: Intent): Boolean {
@@ -493,6 +523,10 @@ class BroadcastIntentDispatcher(
 
             override fun showAssistantOverlay(initialTab: Int?) {
                 overlayManager.showAssistantOverlay(initialTab = initialTab)
+            }
+
+            override fun showRecents(displayId: Int) {
+                overlayManager.showRecentAppsOnDisplay(displayId)
             }
 
             override fun wakeBottomScreen() {

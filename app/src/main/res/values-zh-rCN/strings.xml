@@ -533,7 +533,7 @@
     <string name="settings_broadcast_info_title">外部自动化（需手动开启）</string>
     <string name="settings_broadcast_info_desc">允许 Key Mapper、Tasker、MacroDroid 等应用或 ADB 通过 Android 广播控制双屏。此功能默认关闭。设备休眠或锁定时会拦截所有外部指令。为保护隐私，截图和录屏时始终显示提示。</string>
     <string name="settings_broadcast_enable_title">启用广播指令</string>
-    <string name="settings_broadcast_enable_desc">助手服务运行时，监听下列 9 种 BDSA 广播指令</string>
+    <string name="settings_broadcast_enable_desc">助手服务运行时，监听下列 11 种 BDSA 广播指令</string>
     <string name="settings_broadcast_toast_title">显示操作提示</string>
     <string name="settings_broadcast_toast_desc">执行显示或硬件控制指令后显示提示。截图和录屏时始终提示</string>
     <string name="settings_broadcast_section_capture">截图与录屏</string>
@@ -552,6 +552,8 @@
     <string name="settings_broadcast_item_swap_screens_desc">动作：%1$s\n参数：无（交换上下屏的前台应用）</string>
     <string name="settings_broadcast_item_overlay_title">悬浮窗控制</string>
     <string name="settings_broadcast_item_overlay_desc">动作：%1$s\n参数：action = toggle | show | hide（默认 toggle），tab = mode | settings（可选）</string>
+    <string name="settings_broadcast_item_recents_title">最近任务</string>
+    <string name="settings_broadcast_item_recents_desc">动作：%1$s\n参数：display = bottom | top（默认 bottom）</string>
     <string name="settings_broadcast_item_brightness_title">分屏调节亮度</string>
     <string name="settings_broadcast_item_brightness_desc">动作：%1$s\n参数：display = top | bottom | both（默认 both）。亮度可指定 value = 0–100、delta = ±int，或用 direction = up | down 配合 step（默认 10）</string>
     <string name="settings_broadcast_item_controller_style_title">手柄布局</string>

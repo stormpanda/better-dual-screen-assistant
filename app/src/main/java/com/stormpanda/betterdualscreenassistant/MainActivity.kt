@@ -3968,6 +3968,23 @@ private fun BroadcastIntentsSettingsTabContent(
             )
         }
 
+        item(key = "broadcast_action_recents") {
+            GamepadActionCard(
+                title = stringResource(R.string.settings_broadcast_item_recents_title),
+                description = stringResource(
+                    R.string.settings_broadcast_item_recents_desc,
+                    BroadcastIntentContract.ACTION_RECENTS
+                ),
+                icon = BdsaIcons.GridView,
+                actionText = copyLabel,
+                alwaysShowFullDescription = true,
+                itemKey = "broadcast_action_recents",
+                onClick = {
+                    copyBroadcastActionToClipboard(context, BroadcastIntentContract.ACTION_RECENTS)
+                }
+            )
+        }
+
         item(key = "broadcast_action_brightness") {
             GamepadActionCard(
                 title = stringResource(R.string.settings_broadcast_item_brightness_title),

@@ -409,11 +409,11 @@ Opt-in external automation interface (placed at the very bottom of the Settings 
    - Dynamically registers/unregisters the external broadcast receiver in `AssistantForegroundService` (zero manifest exposure when off).
    - Blocks all external intents while the device is asleep or locked (`!isInteractive || isKeyguardLocked`).
 2. **Show Toast Feedback (`broadcast_intents_toast_enabled`, default `true`)**:
-   - Controls confirmation toasts for display and hardware actions; **Screenshot** and **Screen Record** always show toasts for privacy, and **Overlay Control** never toasts.
+   - Controls confirmation toasts for display and hardware actions; **Screenshot** and **Screen Record** always show toasts for privacy, and **Overlay Control** and **Recent Apps** never toast.
 3. **Grouped Action Reference with One-Tap Copy**:
    - **Capture & Recording**: `SCREENSHOT`, `SCREEN_RECORD`
-   - **Dual-Screen Display & Focus**: `DISPLAY_MODE`, `SWAP_SCREENS`, `OVERLAY`, `BRIGHTNESS`
-   - **Handheld Hardware & Gaming Controls**: `CONTROLLER_STYLE`, `TRIGGER_MODE`, `MOUSE_MODE`
+   - **Dual-Screen Display & Focus**: `DISPLAY_MODE`, `SWAP_SCREENS`, `OVERLAY`, `RECENTS`, `BRIGHTNESS`
+   - **Handheld Hardware & Gaming Controls**: `CONTROLLER_STYLE`, `TRIGGER_MODE`, `MOUSE_MODE`, `MICROPHONE`
 
 ---
 

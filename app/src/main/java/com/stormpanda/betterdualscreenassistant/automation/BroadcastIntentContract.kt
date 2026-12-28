@@ -20,6 +20,7 @@ object BroadcastIntentContract {
     const val ACTION_DISPLAY_MODE = "${ACTION_PREFIX}DISPLAY_MODE"
     const val ACTION_SWAP_SCREENS = "${ACTION_PREFIX}SWAP_SCREENS"
     const val ACTION_OVERLAY = "${ACTION_PREFIX}OVERLAY"
+    const val ACTION_RECENTS = "${ACTION_PREFIX}RECENTS"
     const val ACTION_BRIGHTNESS = "${ACTION_PREFIX}BRIGHTNESS"
 
     // 3. Handheld Hardware & Gaming Controls
@@ -48,6 +49,7 @@ object BroadcastIntentContract {
         ACTION_DISPLAY_MODE,
         ACTION_SWAP_SCREENS,
         ACTION_OVERLAY,
+        ACTION_RECENTS,
         ACTION_BRIGHTNESS,
         ACTION_CONTROLLER_STYLE,
         ACTION_TRIGGER_MODE,

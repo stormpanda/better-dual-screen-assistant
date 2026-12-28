@@ -53,6 +53,7 @@ class BroadcastIntentDispatcherTest {
         var stopRecordCount = 0
         val hideOverlayCalls = mutableListOf<Boolean>()
         val showOverlayCalls = mutableListOf<Int?>()
+        val recentsCalls = mutableListOf<Int>()
         var wakeBottomCount = 0
         val displayModeCalls = mutableListOf<Int>()
         val swapScreenCalls = mutableListOf<Boolean>()
@@ -86,6 +87,10 @@ class BroadcastIntentDispatcherTest {
         override fun showAssistantOverlay(initialTab: Int?) {
             showOverlayCalls.add(initialTab)
             isAssistantShowing = true
+        }
+
+        override fun showRecents(displayId: Int) {
+            recentsCalls.add(displayId)
         }
 
         override fun wakeBottomScreen() {
@@ -348,6 +353,83 @@ class BroadcastIntentDispatcherTest {
         host.currentDisplayMode = 1
         assertTrue(dispatcher.dispatch(Intent(BroadcastIntentContract.ACTION_OVERLAY)))
         assertEquals(1, host.wakeBottomCount)
+        assertTrue(host.toasts.isEmpty())
+    }
+
+    @Test
+    fun `recents defaults to bottom display, supports top display, wakes blanked displays, dismisses overlay, never toasts, and rejects invalid display`() {
+        // Default (no extras) on AYN Thor targets bottom display (4) with no toast
+        host.profile = DeviceProfile.AYN_THOR
+        assertTrue(dispatcher.dispatch(Intent(BroadcastIntentContract.ACTION_RECENTS)))
+        assertEquals(listOf(DeviceProfile.AYN_THOR.bottomDisplayId), host.recentsCalls)
+        assertTrue(host.toasts.isEmpty())
+
+        // Explicit bottom on Retroid Pocket Duo targets bottom display (2)
+        host.profile = DeviceProfile.RETROID_POCKET_DUO
+        assertTrue(
+            dispatcher.dispatch(
+                Intent(BroadcastIntentContract.ACTION_RECENTS).apply {
+                    putExtra(BroadcastIntentContract.EXTRA_DISPLAY, "bottom")
+                }
+            )
+        )
+        assertEquals(DeviceProfile.RETROID_POCKET_DUO.bottomDisplayId, host.recentsCalls.last())
+
+        // Explicit top (trimmed, case-insensitive) targets top display (0)
+        assertTrue(
+            dispatcher.dispatch(
+                Intent(BroadcastIntentContract.ACTION_RECENTS).apply {
+                    putExtra(BroadcastIntentContract.EXTRA_DISPLAY, " TOP ")
+                }
+            )
+        )
+        assertEquals(DeviceProfile.RETROID_POCKET_DUO.topDisplayId, host.recentsCalls.last())
+
+        // Blanked bottom screen is woken before showing bottom recents
+        host.isBottomScreenBlanked = true
+        host.currentDisplayMode = 1
+        assertTrue(dispatcher.dispatch(Intent(BroadcastIntentContract.ACTION_RECENTS)))
+        assertEquals(1, host.wakeBottomCount)
+        assertEquals(DeviceProfile.RETROID_POCKET_DUO.bottomDisplayId, host.recentsCalls.last())
+
+        // Blanked top screen resets display mode to dual before showing top recents
+        host.isTopScreenBlanked = true
+        host.currentDisplayMode = 2
+        assertTrue(
+            dispatcher.dispatch(
+                Intent(BroadcastIntentContract.ACTION_RECENTS).apply {
+                    putExtra(BroadcastIntentContract.EXTRA_DISPLAY, "top")
+                }
+            )
+        )
+        assertEquals(0, host.dualScreenDisplayMode)
+        assertEquals(listOf(0), host.displayModeCalls)
+        assertEquals(DeviceProfile.RETROID_POCKET_DUO.topDisplayId, host.recentsCalls.last())
+
+        // Open assistant overlay is dismissed when opening bottom recents
+        host.isAssistantShowing = true
+        assertTrue(dispatcher.dispatch(Intent(BroadcastIntentContract.ACTION_RECENTS)))
+        assertEquals(listOf(false), host.hideOverlayCalls)
+        assertFalse(host.isAssistantShowing)
+        assertEquals(DeviceProfile.RETROID_POCKET_DUO.bottomDisplayId, host.recentsCalls.last())
+
+        // Invalid display values are rejected without invoking showRecents
+        val countBeforeInvalid = host.recentsCalls.size
+        assertFalse(
+            dispatcher.dispatch(
+                Intent(BroadcastIntentContract.ACTION_RECENTS).apply {
+                    putExtra(BroadcastIntentContract.EXTRA_DISPLAY, "both")
+                }
+            )
+        )
+        assertFalse(
+            dispatcher.dispatch(
+                Intent(BroadcastIntentContract.ACTION_RECENTS).apply {
+                    putExtra(BroadcastIntentContract.EXTRA_DISPLAY, "invalid")
+                }
+            )
+        )
+        assertEquals(countBeforeInvalid, host.recentsCalls.size)
         assertTrue(host.toasts.isEmpty())
     }
 

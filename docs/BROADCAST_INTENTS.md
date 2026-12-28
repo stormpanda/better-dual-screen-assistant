@@ -39,6 +39,7 @@ All string extras are case-insensitive. Numeric and boolean extras accept both n
 | `com.stormpanda.betterdualscreenassistant.action.DISPLAY_MODE` | `mode`: `dual` \| `top_only` \| `bottom_only` \| `toggle_top` \| `toggle_bottom` | Required `mode` extra. `toggle_bottom` toggles between `dual` and `top_only`; `toggle_top` toggles between `dual` and `bottom_only`. |
 | `com.stormpanda.betterdualscreenassistant.action.SWAP_SCREENS` | *(none)* | Swaps active foreground apps between the top and bottom displays. |
 | `com.stormpanda.betterdualscreenassistant.action.OVERLAY` | `action`: `toggle` \| `show` \| `hide`<br>`tab`: `mode` \| `settings` (or `0` \| `1`) | Defaults to `action = "toggle"`. Wakes a blanked bottom screen when showing/toggling. Never shows a toast. |
+| `com.stormpanda.betterdualscreenassistant.action.RECENTS` | `display`: `bottom` \| `top` | Defaults to `display = "bottom"`. Toggles Recent Apps on the target display, waking it if blanked and dismissing the assistant overlay if open. Never shows a toast. |
 | `com.stormpanda.betterdualscreenassistant.action.BRIGHTNESS` | `display`: `top` \| `bottom` \| `both`<br>`value`: `0–100` **or**<br>`delta`: signed int (e.g. `+10`, `-10`) **or**<br>`direction`: `up` \| `down` with optional `step` (`1–100`) | Defaults to `display = "both"` and `step = 10`. Priority if multiple adjustment extras are present: `value` > `delta` > `direction`. |
 
 ### Handheld Hardware & Gaming Controls
@@ -82,6 +83,12 @@ adb shell am broadcast -a com.stormpanda.betterdualscreenassistant.action.SCREEN
 # Toggle bottom screen blanking
 adb shell am broadcast -a com.stormpanda.betterdualscreenassistant.action.DISPLAY_MODE --es mode toggle_bottom
 
+# Toggle Recent Apps on the bottom screen (default)
+adb shell am broadcast -a com.stormpanda.betterdualscreenassistant.action.RECENTS
+
+# Toggle Recent Apps on the top screen
+adb shell am broadcast -a com.stormpanda.betterdualscreenassistant.action.RECENTS --es display top
+
 # Increase top screen brightness by 10%
 adb shell am broadcast -a com.stormpanda.betterdualscreenassistant.action.BRIGHTNESS --es display top --es direction up
 
@@ -96,6 +103,7 @@ adb shell am broadcast -a com.stormpanda.betterdualscreenassistant.action.MICROP
 
 ## 5. Device Compatibility
 
-All 10 broadcast actions work on both **AYN Thor** (`displayId = 4`, Android 13) and **Retroid Pocket Duo** (`displayId = 2`, Android 16):
+All 11 broadcast actions work on both **AYN Thor** (`displayId = 4`, Android 13) and **Retroid Pocket Duo** (`displayId = 2`, Android 16):
 - Brightness and display-mode actions automatically resolve the active device's bottom display ID and blanking method (`IDisplayManager` on AYN Thor, `bl_power` sysfs on Retroid Pocket Duo).
+- `RECENTS` automatically resolves the active device's bottom display ID (`4` on AYN Thor, `2` on Retroid Pocket Duo) and invokes `OverviewProxyClient` (`IOverviewProxy` on Android 13 / `ILauncherProxy` on Android 16, with `input -d <displayId> keyevent 187` fallback).
 - Controller style toasts and Settings hints automatically adapt to the device's standard layout label (**Odin** on AYN Thor, **Retro** on Retroid Pocket Duo).

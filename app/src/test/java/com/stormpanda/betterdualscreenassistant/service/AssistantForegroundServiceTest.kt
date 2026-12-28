@@ -840,7 +840,13 @@ class AssistantForegroundServiceTest {
                 com.stormpanda.betterdualscreenassistant.automation.BroadcastIntentContract.ACTION_SCREENSHOT
             )
         }
+        val hasRecentsFilter = registered.any { wrapper ->
+            wrapper.intentFilter.hasAction(
+                com.stormpanda.betterdualscreenassistant.automation.BroadcastIntentContract.ACTION_RECENTS
+            )
+        }
         assertTrue(hasScreenshotFilter)
+        assertTrue(hasRecentsFilter)
 
         syncMethod.invoke(service, false)
         assertFalse(service.isExternalBroadcastReceiverRegistered)
@@ -848,6 +854,8 @@ class AssistantForegroundServiceTest {
         val stillRegistered = shadowOf(context as android.app.Application).registeredReceivers.any { wrapper ->
             wrapper.intentFilter.hasAction(
                 com.stormpanda.betterdualscreenassistant.automation.BroadcastIntentContract.ACTION_SCREENSHOT
+            ) || wrapper.intentFilter.hasAction(
+                com.stormpanda.betterdualscreenassistant.automation.BroadcastIntentContract.ACTION_RECENTS
             )
         }
         assertFalse(stillRegistered)

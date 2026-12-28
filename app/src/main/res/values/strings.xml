@@ -548,7 +548,7 @@
     <string name="settings_broadcast_info_title">External Automation (Opt-In)</string>
     <string name="settings_broadcast_info_desc">Allow automation apps such as Key Mapper, Tasker, MacroDroid, or ADB to trigger dual-screen actions via Android broadcast intents. Disabled by default; all external intents are blocked while the device is asleep or locked, and Screenshot / Screen Record always show a toast for privacy.</string>
     <string name="settings_broadcast_enable_title">Enable Broadcast Intents</string>
-    <string name="settings_broadcast_enable_desc">Dynamically listen for the 9 BDSA broadcast actions below while the assistant service is running</string>
+    <string name="settings_broadcast_enable_desc">Dynamically listen for the 11 BDSA broadcast actions below while the assistant service is running</string>
     <string name="settings_broadcast_toast_title">Show Toast Feedback</string>
     <string name="settings_broadcast_toast_desc">Display a confirmation toast for display and hardware intents (Screenshot and Screen Record always show a toast)</string>
     <string name="settings_broadcast_section_capture">Capture &amp; Recording</string>
@@ -567,6 +567,8 @@
     <string name="settings_broadcast_item_swap_screens_desc">Action: %1$s\nExtras: none (swaps active top and bottom apps)</string>
     <string name="settings_broadcast_item_overlay_title">Overlay Control</string>
     <string name="settings_broadcast_item_overlay_desc">Action: %1$s\nExtras: action = toggle | show | hide (default: toggle), tab = mode | settings (optional)</string>
+    <string name="settings_broadcast_item_recents_title">Recent Apps</string>
+    <string name="settings_broadcast_item_recents_desc">Action: %1$s\nExtras: display = bottom | top (default: bottom)</string>
     <string name="settings_broadcast_item_brightness_title">Per-Display Brightness</string>
     <string name="settings_broadcast_item_brightness_desc">Action: %1$s\nExtras: display = top | bottom | both (default: both), value = 0–100, delta = ±int, or direction = up | down with step (default: 10)</string>
     <string name="settings_broadcast_item_controller_style_title">Controller Style</string>

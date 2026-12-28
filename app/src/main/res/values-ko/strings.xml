@@ -516,6 +516,8 @@
     <string name="settings_qs_third_party_empty_desc">호환되는 서드파티 플러그인 APK를 설치하면 여기에 토글이 추가됩니다.</string>
     <string name="settings_qs_third_party_tile_desc_format">%1$s • %2$s</string>
     <string name="settings_qs_third_party_plugin_disabled_desc">%1$s — 설정 → 플러그인에서 꺼져 있음</string>
+    <string name="settings_broadcast_item_recents_title">최근 앱</string>
+    <string name="settings_broadcast_item_recents_desc">작업: %1$s\n추가값: display = bottom | top (기본값: bottom)</string>
     <string name="settings_broadcast_item_microphone_title">마이크</string>
     <string name="settings_broadcast_item_microphone_desc">작업: %1$s\n추가값: mode = on | off | mute | unmute | toggle (기본값: toggle)</string>
     <string name="toast_microphone_enabled">마이크: 켜짐</string>
