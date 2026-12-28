@@ -2,7 +2,9 @@ package com.stormpanda.betterdualscreenassistant.system
 
 import android.app.LocaleManager
 import android.content.Context
+import android.content.res.Configuration
 import android.os.LocaleList
+import com.stormpanda.betterdualscreenassistant.R
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -12,6 +14,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import java.util.Locale
 
 @RunWith(RobolectricTestRunner::class)
@@ -54,16 +57,38 @@ class LocaleHelperTest {
     }
 
     @Test
-    fun `fromLocaleList resolves empty null English Traditional Chinese and unsupported tags cleanly`() {
+    fun `fromLocaleList resolves empty null English and unsupported tags cleanly`() {
         assertEquals(AppLanguage.SYSTEM, AppLanguage.fromLocaleList(null))
         assertEquals(AppLanguage.SYSTEM, AppLanguage.fromLocaleList(LocaleList.getEmptyLocaleList()))
         assertEquals(AppLanguage.ENGLISH, AppLanguage.fromLocaleList(LocaleList.forLanguageTags("en")))
         assertEquals(AppLanguage.ENGLISH, AppLanguage.fromLocaleList(LocaleList.forLanguageTags("en-US")))
+        assertEquals(AppLanguage.SYSTEM, AppLanguage.fromLocaleList(LocaleList.forLanguageTags("ja-JP")))
+    }
+
+    @Test
+    fun `fromLocaleList distinguishes Traditional and Simplified Chinese by region and script`() {
         assertEquals(AppLanguage.TRADITIONAL_CHINESE, AppLanguage.fromLocaleList(LocaleList.forLanguageTags("zh-TW")))
         assertEquals(AppLanguage.TRADITIONAL_CHINESE, AppLanguage.fromLocaleList(LocaleList.forLanguageTags("zh-Hant-TW")))
         assertEquals(AppLanguage.TRADITIONAL_CHINESE, AppLanguage.fromLocaleList(LocaleList.forLanguageTags("zh-Hant")))
-        assertEquals(AppLanguage.SYSTEM, AppLanguage.fromLocaleList(LocaleList.forLanguageTags("zh-CN")))
-        assertEquals(AppLanguage.SYSTEM, AppLanguage.fromLocaleList(LocaleList.forLanguageTags("ja-JP")))
+        assertEquals(AppLanguage.SIMPLIFIED_CHINESE, AppLanguage.fromLocaleList(LocaleList.forLanguageTags("zh-CN")))
+        assertEquals(AppLanguage.SIMPLIFIED_CHINESE, AppLanguage.fromLocaleList(LocaleList.forLanguageTags("zh-Hans-CN")))
+        assertEquals(AppLanguage.SIMPLIFIED_CHINESE, AppLanguage.fromLocaleList(LocaleList.forLanguageTags("zh-Hans")))
+    }
+
+    @Test
+    fun `Chinese locale overrides resolve the corresponding Android resources`() {
+        val app = RuntimeEnvironment.getApplication()
+        fun languageLabel(tag: String): String {
+            val config = Configuration(app.resources.configuration).apply {
+                setLocales(LocaleList.forLanguageTags(tag))
+            }
+            return app.createConfigurationContext(config).getString(R.string.settings_language)
+        }
+
+        assertEquals("语言", languageLabel("zh-CN"))
+        assertEquals("语言", languageLabel("zh-Hans-CN"))
+        assertEquals("語言", languageLabel("zh-TW"))
+        assertEquals("語言", languageLabel("zh-Hant-TW"))
     }
 
     @Test
@@ -90,11 +115,13 @@ class LocaleHelperTest {
         every { mockContext.getSystemService(LocaleManager::class.java) } returns mockLocaleManager
         every { mockLocaleManager.applicationLocales } returnsMany listOf(
             LocaleList.forLanguageTags("zh-TW"),
+            LocaleList.forLanguageTags("zh-CN"),
             LocaleList.forLanguageTags("ru"),
             LocaleList.forLanguageTags("ko")
         )
 
         assertEquals(AppLanguage.TRADITIONAL_CHINESE, LocaleHelper.currentLanguage(mockContext))
+        assertEquals(AppLanguage.SIMPLIFIED_CHINESE, LocaleHelper.currentLanguage(mockContext))
         assertEquals(AppLanguage.RUSSIAN, LocaleHelper.currentLanguage(mockContext))
         assertEquals(AppLanguage.KOREAN, LocaleHelper.currentLanguage(mockContext))
 
@@ -111,6 +138,11 @@ class LocaleHelperTest {
         LocaleHelper.applyLanguage(mockContext, AppLanguage.TRADITIONAL_CHINESE)
         verify(exactly = 1) {
             mockLocaleManager.applicationLocales = LocaleList.forLanguageTags("zh-TW")
+        }
+
+        LocaleHelper.applyLanguage(mockContext, AppLanguage.SIMPLIFIED_CHINESE)
+        verify(exactly = 1) {
+            mockLocaleManager.applicationLocales = LocaleList.forLanguageTags("zh-CN")
         }
 
         LocaleHelper.applyLanguage(mockContext, AppLanguage.RUSSIAN)

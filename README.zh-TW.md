@@ -8,7 +8,7 @@
 
 **Better Dual Screen Assistant**（`com.stormpanda.betterdualscreenassistant`）是一款可直接取代並大幅強化雙螢幕掌機內建系統 `DualScreenAssistant`（`com.odin.dualscreen.assistant` / `com.retroidpocket.dualscreen.assistant`）的使用者可安裝強化版助理，支援 **AYN Thor**（`kalama` / Snapdragon 8 Gen 2，Android 13）與 **Retroid Pocket Duo**（`sun` / `CQ7790S`，Android 16）。
 
-它在完整保留原廠 1:1 視覺與功能體驗的同時，進一步加入可自由切換的 **AYN Smooth** 與 **Retroid Pixel** 雙風格介面、以手把操作優先的**上螢幕專屬設定 App**、**可自訂與重新排序的快捷開關方塊**、**多國語言支援**（英文、繁體中文與俄文）、**硬體加速雙螢幕與遊戲內錄音錄影**、**精準單一遊戲 FPS 計數器**、**上下螢幕任務互換**、**搖桿 RGB LED 亮度控制**、**Megingiard 主題色票與即時同步**、**Android 13–16 Monet 系統主題注入**、**App 內更新檢查與 Obtainium 整合**、**零 SDK 第三方外掛 API**，以及支援 Direct Boot、常駐守護與自動卸載復原的**微秒級 `UID 0` Binder 輔助背景程式**。
+它在完整保留原廠 1:1 視覺與功能體驗的同時，進一步加入可自由切換的 **AYN Smooth** 與 **Retroid Pixel** 雙風格介面、以手把操作優先的**上螢幕專屬設定 App**、**可自訂與重新排序的快捷開關方塊**、**多國語言支援**（英文、繁體中文、簡體中文、俄文與韓文）、**硬體加速雙螢幕與遊戲內錄音錄影**、**精準單一遊戲 FPS 計數器**、**上下螢幕任務互換**、**搖桿 RGB LED 亮度控制**、**Megingiard 主題色票與即時同步**、**Android 13–16 Monet 系統主題注入**、**App 內更新檢查與 Obtainium 整合**、**零 SDK 第三方外掛 API**，以及支援 Direct Boot、常駐守護與自動卸載復原的**微秒級 `UID 0` Binder 輔助背景程式**。
 
 <p>
   <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/stormpanda/better-dual-screen-assistant">
@@ -79,7 +79,7 @@
   - **主題色票**：支援**原廠風格**（`跟隨系統`、`淺色`、`深色`）、**內建自訂色票**（含可自訂強調色與 **HSV 自訂調色盤**的深色／OLED 色票，以及精選固定主題配色）或**與 Megingiard 同步**（裝置已安裝 Megingiard 時自動顯示）。
   - **將主題色彩注入系統 OS**：生成 221 色 Android 13–16 動態語意 Monet `FabricatedOverlay` 組合（保留完整快捷設定強調色飽和度），統一美化 Android SystemUI、快捷設定、通知、系統設定與 Material You 應用程式。
 - **多語系、外掛、更新與授權**：
-  - **App 內語言切換**：透過 Android `LocaleManager` 直接在一般設定切換 `跟隨系統`、`English`、`繁體中文 (台灣)` 與 `Русский`。
+  - **App 內語言切換**：透過 Android `LocaleManager` 直接在一般設定切換 `跟隨系統`、`English`、`繁體中文 (台灣)`、`简体中文`、`Русский` 與 `한국어`。
   - **外掛分類頁**：檢視已安裝的第三方 BDSA 外掛、檢查 API 相容性、重新掃描套件、開啟外掛設定頁面或跳轉至 Android 應用程式資訊。
   - **更新頁籤**：每 24 小時自動檢查 GitHub Release（附 App 內更新橫幅）、手動**檢查更新**，以及一鍵**加入 Obtainium** 深層連結設定。
   - **晉升為管理者**：一般設定中的選用彩蛋開關（*"干得好，小幫手！你升職了！"*），可將啟動器與介面中的 App 名稱改為 **Better Dual Screen Manager**。
