@@ -45,6 +45,7 @@
 | **[Device Hardware Profile Template](docs/devices/DEVICE_PROFILE_TEMPLATE.md)** | 未來納入新雙螢幕掌機的 10 段標準化硬體與韌體文件範本（含唯讀 ADB 探索指令）。 |
 | **[UI Architecture, Custom Widgets & Theming](docs/UI_AND_THEMING.md)** | 標準 `720dp` `OverlayViewport` + `TccLookSpec`（`AYN Smooth` 與 `Retroid Pixel`）規格、自訂非 Material Canvas 元件（`HorizontalSlidingBar`、`HardwareRingGauge`、`FrameRatePanelCard`、`BatteryIconCanvas`）、`AppThemeOption` 主題色票與內嵌 `com.stormpanda.megingiard` 手把設計系統。 |
 | **[Third-Party Plugin API](docs/PLUGIN_API.md)** | 零 SDK API（v1），讓第三方 Android App 透過 Manifest／XML 探索、廣播與 `ContentProvider` IPC 新增自訂快捷開關方塊、即時碼表與原生浮動面板選單。參考範例專案：[bdsa-plugin-api-demo](https://github.com/stormpanda/bdsa-plugin-api-demo)。 |
+| **[Broadcast Intents Reference](docs/BROADCAST_INTENTS.md)** | 供 Key Mapper、Tasker、MacroDroid 與 ADB 使用的選擇加入式外部自動化廣播指令參考，涵蓋全部 11 項白名單動作（截圖、錄影、顯示模式、上下螢幕互換、浮動面板控制、最近使用的應用程式、分螢幕亮度、手把模式、扳機模式、滑鼠模式與麥克風）、參數、安全模型與設定範例。 |
 | **[Build, Release & Developer Guide](docs/BUILD_AND_RELEASE.md)** | Keystore 簽署（`local.properties`）、Debug 編譯（`scripts/debug.sh`）、Release git-flow 自動化（`scripts/release.sh`）、SHA-256 驗證（`scripts/generate_checksum.sh`）與 ADB 檢查指令。 |
 | **[Contributing Guidelines](CONTRIBUTING.md)** | 貢獻政策（`pr-welcome` 門檻 PR、Issue 規範、Plugin API 替代方案）、雙裝置硬體規範、程式碼慣例與授權合規說明。 |
 | **[Agent Guidelines](AGENTS.md)** | 供 AI 寫程式代理協作時參考的核心背景、架構規範、硬體特性與工作流規則。 |
