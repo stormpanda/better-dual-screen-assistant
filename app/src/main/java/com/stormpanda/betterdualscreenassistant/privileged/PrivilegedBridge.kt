@@ -246,6 +246,7 @@ object PrivilegedBridge {
                     repo.refreshDisplayBrightness()
                     repo.syncScreenRecordingStateFromHelper()
                     repo.refreshScreenCastStateAsync()
+                    repo.refreshMicrophoneEnabledAsync()
                 } catch (_: Throwable) {
                 }
             }
@@ -2305,6 +2306,197 @@ object PrivilegedBridge {
         }
         ensureJavaWorkerStarted(context)
         return fallbackOk
+    }
+
+    /**
+     * Queries whether system-wide microphone sensor privacy is enabled (`true` = mic muted/blocked,
+     * `false` = mic allowed/live, `null` = unavailable). Uses [PrivilegedHelperMain] when alive and
+     * falls back directly to `PServerClient.exec("dumpsys sensor_privacy")` without spawning the
+     * idle Java worker.
+     */
+    fun getMicrophonePrivacyEnabled(): Boolean? {
+        val binder = helperBinder
+        if (binder != null && binder.isBinderAlive) {
+            val data = Parcel.obtain()
+            val reply = Parcel.obtain()
+            try {
+                data.writeInterfaceToken(PrivilegedHelperMain.DESCRIPTOR)
+                binder.transact(
+                    PrivilegedHelperMain.TRANSACTION_GET_MICROPHONE_PRIVACY,
+                    data,
+                    reply,
+                    0
+                )
+                reply.readException()
+                touchJavaWorkerActivity()
+                when (reply.readInt()) {
+                    1 -> return true
+                    0 -> return false
+                }
+            } catch (t: Throwable) {
+                Log.w(TAG, "Helper getMicrophonePrivacyEnabled failed, trying shell fallback", t)
+            } finally {
+                data.recycle()
+                reply.recycle()
+            }
+        }
+        val output = try {
+            PServerClient.exec("dumpsys sensor_privacy", wait = true).getOrNull()
+        } catch (t: Throwable) {
+            Log.w(TAG, "Shell dumpsys sensor_privacy failed", t)
+            null
+        }
+        return parseSensorPrivacyMicMuted(output)
+    }
+
+    /**
+     * Sets system-wide microphone sensor privacy (`muted = true` blocks microphone access across
+     * all apps; `muted = false` restores microphone access). Uses [PrivilegedHelperMain] when alive
+     * and falls back directly to `PServerClient.exec("cmd sensor_privacy ...")` without spawning
+     * the idle Java worker.
+     */
+    fun setMicrophonePrivacyEnabled(muted: Boolean): Boolean {
+        val binder = helperBinder
+        if (binder != null && binder.isBinderAlive) {
+            val data = Parcel.obtain()
+            val reply = Parcel.obtain()
+            try {
+                data.writeInterfaceToken(PrivilegedHelperMain.DESCRIPTOR)
+                data.writeInt(if (muted) 1 else 0)
+                binder.transact(
+                    PrivilegedHelperMain.TRANSACTION_SET_MICROPHONE_PRIVACY,
+                    data,
+                    reply,
+                    0
+                )
+                reply.readException()
+                touchJavaWorkerActivity()
+                if (reply.readInt() != 0) return true
+            } catch (t: Throwable) {
+                Log.w(TAG, "Helper setMicrophonePrivacyEnabled failed, trying shell fallback", t)
+            } finally {
+                data.recycle()
+                reply.recycle()
+            }
+        }
+        val verb = if (muted) "enable" else "disable"
+        return try {
+            val res = PServerClient.exec("cmd sensor_privacy $verb 0 microphone", wait = true).getOrNull()
+            res != null &&
+                !res.contains("Exception", ignoreCase = true) &&
+                !res.contains("Error", ignoreCase = true) &&
+                !res.contains("Unknown command", ignoreCase = true)
+        } catch (t: Throwable) {
+            Log.w(TAG, "Shell cmd sensor_privacy $verb failed", t)
+            false
+        }
+    }
+
+    internal fun parseSensorPrivacyMicMuted(dumpsysOutput: String?): Boolean? {
+        if (dumpsysOutput.isNullOrBlank()) return null
+
+        val userIdRegex = Regex("""\b(?:user_id|id)\s*=\s*(-?\d+)\b""", RegexOption.IGNORE_CASE)
+        val sensorRegex = Regex("""\bsensor\s*=\s*([A-Za-z0-9_]+)\b""", RegexOption.IGNORE_CASE)
+        val isEnabledRegex = Regex("""\bis_enabled\s*=\s*(true|false)\b""", RegexOption.IGNORE_CASE)
+        val stateTypeRegex = Regex("""\bstate_type\s*=\s*([A-Za-z0-9_]+)\b""", RegexOption.IGNORE_CASE)
+
+        var braceDepth = 0
+        var userBlockDepth: Int? = null
+        var currentUserId: Int? = null
+        var toggleBlockDepth: Int? = null
+        var toggleSensorIsMic = false
+        var toggleMuted: Boolean? = null
+        var matchedAny = false
+        var anyMuted = false
+
+        fun parseMutedFromLine(line: String): Boolean? {
+            isEnabledRegex.find(line)?.groupValues?.get(1)?.let { v ->
+                return v.equals("true", ignoreCase = true)
+            }
+            stateTypeRegex.find(line)?.groupValues?.get(1)?.let { v ->
+                return when (v.uppercase()) {
+                    "1", "3", "ENABLED", "ENABLED_EXCEPT_ALLOWLISTED_APPS" -> true
+                    "2", "DISABLED" -> false
+                    else -> null
+                }
+            }
+            return null
+        }
+
+        fun isMicSensorToken(token: String): Boolean {
+            return token == "1" || token.equals("MICROPHONE", ignoreCase = true)
+        }
+
+        fun commitCurrentToggle() {
+            if ((currentUserId == null || currentUserId == 0) && toggleSensorIsMic && toggleMuted != null) {
+                matchedAny = true
+                if (toggleMuted == true) {
+                    anyMuted = true
+                }
+            }
+            toggleSensorIsMic = false
+            toggleMuted = null
+        }
+
+        for (rawLine in dumpsysOutput.lineSequence()) {
+            val line = rawLine.trim()
+            if (line.isEmpty()) continue
+
+            val opens = line.count { it == '{' }
+            val closes = line.count { it == '}' }
+
+            if (line.startsWith("users", ignoreCase = true) && opens > 0) {
+                userBlockDepth = braceDepth + 1
+                currentUserId = null
+            }
+            if (line.startsWith("toggles", ignoreCase = true) && opens > 0) {
+                if (toggleBlockDepth != null) {
+                    commitCurrentToggle()
+                }
+                toggleBlockDepth = braceDepth + 1
+                toggleSensorIsMic = false
+                toggleMuted = null
+            }
+
+            if (userBlockDepth != null && toggleBlockDepth == null) {
+                userIdRegex.find(line)?.groupValues?.get(1)?.toIntOrNull()?.let { uid ->
+                    currentUserId = uid
+                }
+            }
+
+            val sensorMatch = sensorRegex.find(line)?.groupValues?.get(1)
+            val mutedMatch = parseMutedFromLine(line)
+
+            if (toggleBlockDepth != null) {
+                if (sensorMatch != null && isMicSensorToken(sensorMatch)) {
+                    toggleSensorIsMic = true
+                }
+                if (mutedMatch != null) {
+                    toggleMuted = mutedMatch
+                }
+            } else if (sensorMatch != null && isMicSensorToken(sensorMatch) && mutedMatch != null) {
+                if (currentUserId == null || currentUserId == 0) {
+                    matchedAny = true
+                    if (mutedMatch) anyMuted = true
+                }
+            }
+
+            braceDepth = (braceDepth + opens - closes).coerceAtLeast(0)
+            if (toggleBlockDepth != null && braceDepth < toggleBlockDepth) {
+                commitCurrentToggle()
+                toggleBlockDepth = null
+            }
+            if (userBlockDepth != null && braceDepth < userBlockDepth) {
+                userBlockDepth = null
+                currentUserId = null
+            }
+        }
+
+        if (toggleBlockDepth != null) {
+            commitCurrentToggle()
+        }
+
+        return if (matchedAny) anyMuted else null
     }
 
     @Volatile

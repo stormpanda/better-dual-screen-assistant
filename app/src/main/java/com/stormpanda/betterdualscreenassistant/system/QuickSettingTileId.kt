@@ -212,6 +212,15 @@ enum class QuickSettingTileId(
         iconRes = R.drawable.ic_qs_cast,
         category = QuickSettingCategory.ANDROID_SYSTEM
     ),
+    MICROPHONE(
+        key = "microphone",
+        title = "Microphone",
+        description = "Toggle system-wide microphone access (synced with Android Mic access)",
+        titleRes = R.string.qs_tile_microphone_title,
+        descriptionRes = R.string.qs_tile_microphone_desc,
+        iconRes = R.drawable.ic_qs_mic,
+        category = QuickSettingCategory.ANDROID_SYSTEM
+    ),
 
     // 3. Tools (OFF by default)
     TOUCH_LOCK(

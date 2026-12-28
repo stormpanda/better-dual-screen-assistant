@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="40dp"
+    android:height="40dp"
+    android:viewportWidth="40"
+    android:viewportHeight="40">
+    <!-- Stepped 40x40 pixel microphone capsule -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M16,2H24V6H16V2Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M14,6H26V20H14V6Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M16,20H24V24H16V20Z" />
+    <!-- U-cradle -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M8,16H12V24H8V16Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M28,16H32V24H28V16Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M12,24H28V28H12V24Z" />
+    <!-- Stem and base -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M18,28H22V34H18V28Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M12,34H28V38H12V34Z" />
+</vector>

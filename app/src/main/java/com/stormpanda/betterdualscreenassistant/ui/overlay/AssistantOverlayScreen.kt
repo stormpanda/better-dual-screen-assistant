@@ -170,6 +170,8 @@ fun AssistantOverlayScreen(
     val showEditButton by repository.showEditButton.collectAsState()
     val showTasksButton by repository.showTasksButton.collectAsState()
     val screenRecordingState by repository.screenRecordingState.collectAsState()
+    val microphoneEnabled by repository.microphoneEnabled.collectAsState()
+    val disabledQuickTiles by repository.disabledQuickTiles.collectAsState()
     val activeTab by activeTabFlow.collectAsState() // 0 = Mode, 1 = Settings
 
     var recordingElapsedSeconds by remember { mutableLongStateOf(0L) }
@@ -275,7 +277,8 @@ fun AssistantOverlayScreen(
                             onTimeClick = onCleanMemoryRequest,
                             isRecording = screenRecordingState.isRecording,
                             recordingElapsedText = recordingElapsedText,
-                            onStopRecordingClick = onStopScreenRecordingRequest
+                            onStopRecordingClick = onStopScreenRecordingRequest,
+                            isMicMuted = !microphoneEnabled && QuickSettingTileId.MICROPHONE !in disabledQuickTiles
                         )
 
                         Box(
@@ -699,6 +702,7 @@ private fun buildQuickSettingTileModels(
     val dndEnabled by repository.dndEnabled.collectAsState()
     val airplaneModeEnabled by repository.airplaneModeEnabled.collectAsState()
     val screenCastState by repository.screenCastState.collectAsState()
+    val microphoneEnabled by repository.microphoneEnabled.collectAsState()
     val touchLockEnabled by repository.touchLockEnabled.collectAsState()
     val triggerMode by repository.triggerMode.collectAsState()
     val chargeLimit80 by repository.chargeLimit80.collectAsState()
@@ -1009,6 +1013,13 @@ private fun buildQuickSettingTileModels(
                         }
                     )
                 }
+                QuickSettingTileId.MICROPHONE -> add(
+                    QuickSettingTileModel(
+                        label = tileId.gridTitle(context),
+                        iconRes = if (microphoneEnabled) R.drawable.ic_qs_mic else R.drawable.ic_qs_mic_off,
+                        selected = microphoneEnabled
+                    ) { repository.toggleMicrophone() }
+                )
                 QuickSettingTileId.TOUCH_LOCK -> add(
                     QuickSettingTileModel(
                         if (touchLockEnabled) stringResource(R.string.qs_label_touch_locked) else tileId.gridTitle(context),

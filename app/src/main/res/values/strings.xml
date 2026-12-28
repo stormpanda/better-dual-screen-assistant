@@ -54,6 +54,7 @@
     <string name="hardware_label_pwr">PWR</string>
     <string name="hardware_label_ram">RAM</string>
     <string name="status_cd_bluetooth">Bluetooth</string>
+    <string name="status_cd_mic_muted">Microphone muted</string>
     <string name="status_cd_wifi">Wi-Fi</string>
 
     <!-- Overlay Stock Quick Toggles & Dialogs -->
@@ -198,6 +199,8 @@
     <string name="qs_tile_airplane_mode_desc">Disable all wireless radios to save battery</string>
     <string name="qs_tile_screen_cast_title">Screen Cast</string>
     <string name="qs_tile_screen_cast_desc">Cast screen wirelessly via Chromecast or Miracast, or disconnect active cast</string>
+    <string name="qs_tile_microphone_title">Microphone</string>
+    <string name="qs_tile_microphone_desc">Toggle system-wide microphone access (synced with Android Mic access)</string>
     <string name="qs_tile_touch_lock_title">Touch Lock</string>
     <string name="qs_tile_touch_lock_desc">Disable bottom-screen touch input while keeping the display visible</string>
     <string name="qs_tile_screenshot_title">Screenshot</string>
@@ -572,6 +575,8 @@
     <string name="settings_broadcast_item_trigger_mode_desc">Action: %1$s\nExtras: mode = analog | digital | both | cycle (default: cycle)</string>
     <string name="settings_broadcast_item_mouse_mode_title">Mouse Mode</string>
     <string name="settings_broadcast_item_mouse_mode_desc">Action: %1$s\nExtras: mode = on | off | toggle (default: toggle)</string>
+    <string name="settings_broadcast_item_microphone_title">Microphone</string>
+    <string name="settings_broadcast_item_microphone_desc">Action: %1$s\nExtras: mode = on | off | mute | unmute | toggle (default: toggle)</string>
 
     <!-- Broadcast Intent Runtime Toasts -->
     <string name="toast_recording_top_started">Recording Top screen started</string>
@@ -589,4 +594,6 @@
     <string name="toast_trigger_mode_changed">Trigger Mode: %1$s</string>
     <string name="toast_mouse_mode_enabled">Mouse Mode: ON</string>
     <string name="toast_mouse_mode_disabled">Mouse Mode: OFF</string>
+    <string name="toast_microphone_enabled">Microphone: ON</string>
+    <string name="toast_microphone_muted">Microphone: MUTED</string>
 </resources>

@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="40dp"
+    android:height="40dp"
+    android:viewportWidth="40"
+    android:viewportHeight="40">
+    <!-- Stepped 40x40 pixel microphone capsule (clipped cleanly around slash) -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M16,2H24V6H16V2Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M16,6H26V16H16V6Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M22,16H26V20H22V16Z" />
+    <!-- U-cradle (clipped cleanly around slash) -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M8,16H12V24H8V16Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M28,16H32V24H28V16Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M12,24H22V28H12V24Z" />
+    <!-- Stem and base -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M18,28H22V34H18V28Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M12,34H28V38H12V34Z" />
+    <!-- Stepped 45-degree diagonal mute slash -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M2,2H7V7H2V2ZM6,6H11V11H6V6ZM10,10H15V15H10V10ZM14,14H19V19H14V14ZM18,18H23V23H18V18ZM22,22H27V27H22V22ZM26,26H31V31H26V26ZM30,30H35V35H30V30ZM34,34H38V38H34V34Z" />
+</vector>

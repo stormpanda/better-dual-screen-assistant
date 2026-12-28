@@ -99,6 +99,7 @@ Located at the top of the overlay (`StatusBarRow.kt`), the status bar displays r
 | Element | Position | Behavior & Details |
 | :--- | :---: | :--- |
 | **System Clock** | Far Left | Displays current time formatted according to the system 12/24-hour setting (`HH:mm` or `h:mm a`), updated via `ACTION_TIME_TICK`, `ACTION_TIME_CHANGED`, and `ACTION_TIMEZONE_CHANGED`. **Tapping the clock** triggers a one-tap **Memory Clean** (`cleanMemory()`) and shows a bottom-screen toast (`"Memory cleaned (X apps)"`). |
+| **Microphone Muted Indicator** | Right cluster | Informational slashed-mic icon shown next to Bluetooth/Wi-Fi only when system microphone privacy is muted **and** the **Microphone** quick setting tile is enabled in BDSA. |
 | **Bluetooth Indicator** | Right cluster | Appears when the Bluetooth adapter is enabled and at least one profile (`HEADSET`, `A2DP`, `GATT`, or `HID_DEVICE`) has a connected device. Listens to adapter and profile connection broadcasts. |
 | **Network Download Speed** | Right cluster | Polls `TrafficStats.getTotalRxBytes()` every `2000ms` while the overlay is visible and displays live throughput formatted as `0.00KB/S` or `0.00MB/S`. |
 | **Wi-Fi Signal Strength** | Right cluster | Renders a 4-state Wi-Fi icon (`0..3` bars) computed via `WifiManager.calculateSignalLevel(rssi, 4)`. Hidden when Wi-Fi is disconnected. |
@@ -195,6 +196,7 @@ All built-in Quick Setting tiles defined in `QuickSettingTileId.kt` are grouped 
 | `do_not_disturb` | **Do Not Disturb** | Instant Toggle | Toggles Android Zen Mode (`Settings.Global["zen_mode"]`: `0` = Off, `1` = Priority Only) and synchronizes via `cmd notification set_dnd on/off`. |
 | `airplane_mode` | **Airplane Mode** | Instant Toggle | Toggles Airplane Mode (`Settings.Global["airplane_mode_on"]`: `0` / `1`), broadcasts `Intent.ACTION_AIRPLANE_MODE_CHANGED`, and runs `cmd connectivity airplane-mode enable/disable`. |
 | `screen_cast` | **Screen Cast** (`Screen Cast` / `Connecting…` / `<Device Name>` / `Casting`) | Launch / Instant Disconnect | When idle, dismisses the overlay and opens Android's wireless Cast picker (`Settings.ACTION_CAST_SETTINGS`) on the Top Screen (`displayId = 0`, or `bottomDisplayId` when in Mode `2` *Only bottom screen*). When connecting or actively casting via Chromecast (`com.google.android.gms` `MediaProjection`) or Miracast (`WifiDisplay`), highlights the tile with the target receiver's name and disconnects immediately on a single tap. |
+| `microphone` | **Microphone** | Instant Toggle | Toggles system-wide Android Sensor Privacy for the microphone (`ISensorPrivacyManager` via `PrivilegedHelperMain` with `cmd sensor_privacy` / `dumpsys sensor_privacy` fallback), staying synchronized with Android's native **Mic access** Quick Setting tile. Highlighted with the mic icon when ON; unhighlighted with a slashed mic-off icon when muted. |
 
 #### Category C: Tools (Disabled by Default)
 

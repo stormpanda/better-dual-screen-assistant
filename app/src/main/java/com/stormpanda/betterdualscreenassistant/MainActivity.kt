@@ -4043,6 +4043,23 @@ private fun BroadcastIntentsSettingsTabContent(
                 }
             )
         }
+
+        item(key = "broadcast_action_microphone") {
+            GamepadActionCard(
+                title = stringResource(R.string.settings_broadcast_item_microphone_title),
+                description = stringResource(
+                    R.string.settings_broadcast_item_microphone_desc,
+                    BroadcastIntentContract.ACTION_MICROPHONE
+                ),
+                icon = BdsaIcons.Mic,
+                actionText = copyLabel,
+                alwaysShowFullDescription = true,
+                itemKey = "broadcast_action_microphone",
+                onClick = {
+                    copyBroadcastActionToClipboard(context, BroadcastIntentContract.ACTION_MICROPHONE)
+                }
+            )
+        }
     }
 }
 

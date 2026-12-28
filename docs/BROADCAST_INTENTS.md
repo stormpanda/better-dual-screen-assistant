@@ -48,6 +48,7 @@ All string extras are case-insensitive. Numeric and boolean extras accept both n
 | `com.stormpanda.betterdualscreenassistant.action.CONTROLLER_STYLE` | `mode`: `xbox` \| `standard` \| `disabled` \| `cycle` | Defaults to `cycle` (`Xbox` → `Standard` → `Disabled`). `odin` (AYN Thor) and `retro` (Retroid Pocket Duo) are accepted as aliases for `standard`. |
 | `com.stormpanda.betterdualscreenassistant.action.TRIGGER_MODE` | `mode`: `analog` \| `digital` \| `both` \| `cycle` | Defaults to `cycle` (`Analog` → `Digital` → `Both`). |
 | `com.stormpanda.betterdualscreenassistant.action.MOUSE_MODE` | `mode`: `on` \| `off` \| `toggle` | Defaults to `toggle`. Enables or disables virtual gamepad-to-mouse cursor mode. |
+| `com.stormpanda.betterdualscreenassistant.action.MICROPHONE` | `mode`: `on` \| `off` \| `mute` \| `unmute` \| `toggle` | Defaults to `toggle`. Toggles system-wide microphone access via Android Sensor Privacy (synced with Android's native **Mic access** tile). |
 
 ---
 
@@ -86,12 +87,15 @@ adb shell am broadcast -a com.stormpanda.betterdualscreenassistant.action.BRIGHT
 
 # Cycle controller style (Xbox / Odin or Retro / Disabled)
 adb shell am broadcast -a com.stormpanda.betterdualscreenassistant.action.CONTROLLER_STYLE
+
+# Toggle system microphone mute/unmute
+adb shell am broadcast -a com.stormpanda.betterdualscreenassistant.action.MICROPHONE --es mode toggle
 ```
 
 ---
 
 ## 5. Device Compatibility
 
-All 9 broadcast actions work on both **AYN Thor** (`displayId = 4`, Android 13) and **Retroid Pocket Duo** (`displayId = 2`, Android 16):
+All 10 broadcast actions work on both **AYN Thor** (`displayId = 4`, Android 13) and **Retroid Pocket Duo** (`displayId = 2`, Android 16):
 - Brightness and display-mode actions automatically resolve the active device's bottom display ID and blanking method (`IDisplayManager` on AYN Thor, `bl_power` sysfs on Retroid Pocket Duo).
 - Controller style toasts and Settings hints automatically adapt to the device's standard layout label (**Odin** on AYN Thor, **Retro** on Retroid Pocket Duo).

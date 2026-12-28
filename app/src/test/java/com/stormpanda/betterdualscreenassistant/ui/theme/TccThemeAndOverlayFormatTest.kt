@@ -803,4 +803,10 @@ class TccThemeAndOverlayFormatTest {
         assertEquals(0f, clampedHigh.backgroundAlpha, 0.0001f)
         assertEquals(0f, clampedHigh.cardAlpha, 0.0001f)
     }
+
+    @Test
+    fun `retroidPixelDrawableOrNull maps microphone drawables to pixel variants`() {
+        assertEquals(R.drawable.rp_ic_qs_mic, retroidPixelDrawableOrNull(R.drawable.ic_qs_mic))
+        assertEquals(R.drawable.rp_ic_qs_mic_off, retroidPixelDrawableOrNull(R.drawable.ic_qs_mic_off))
+    }
 }

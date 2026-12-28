@@ -26,6 +26,7 @@ object BroadcastIntentContract {
     const val ACTION_CONTROLLER_STYLE = "${ACTION_PREFIX}CONTROLLER_STYLE"
     const val ACTION_TRIGGER_MODE = "${ACTION_PREFIX}TRIGGER_MODE"
     const val ACTION_MOUSE_MODE = "${ACTION_PREFIX}MOUSE_MODE"
+    const val ACTION_MICROPHONE = "${ACTION_PREFIX}MICROPHONE"
 
     // Extra keys
     const val EXTRA_TARGET = "target"
@@ -50,7 +51,8 @@ object BroadcastIntentContract {
         ACTION_BRIGHTNESS,
         ACTION_CONTROLLER_STYLE,
         ACTION_TRIGGER_MODE,
-        ACTION_MOUSE_MODE
+        ACTION_MOUSE_MODE,
+        ACTION_MICROPHONE
     )
 
     fun buildIntentFilter(): IntentFilter = IntentFilter().apply {

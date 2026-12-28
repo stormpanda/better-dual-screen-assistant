@@ -43,6 +43,8 @@ class SystemSettingsRepositoryTest {
     private var disconnectCastCalls = 0
     private var reassertOsThemeCalls = 0
     private var reassertOsThemeStatus = PrivilegedHelperMain.OS_THEME_REASSERT_REASSERTED
+    private var simulatedMicMuted = false
+    private val micPrivacyWrites = java.util.Collections.synchronizedList(mutableListOf<Boolean>())
     private val appliedOsThemes = java.util.Collections.synchronizedList(
         mutableListOf<Triple<List<String>, List<Int>, String>>()
     )
@@ -79,6 +81,8 @@ class SystemSettingsRepositoryTest {
         disconnectCastCalls = 0
         reassertOsThemeCalls = 0
         reassertOsThemeStatus = PrivilegedHelperMain.OS_THEME_REASSERT_REASSERTED
+        simulatedMicMuted = false
+        micPrivacyWrites.clear()
         appliedOsThemes.clear()
 
         val helper = mockk<IBinder>(relaxed = true)
@@ -168,6 +172,19 @@ class SystemSettingsRepositoryTest {
                         simulatedCastActive = false
                         simulatedCastConnecting = false
                         simulatedCastDeviceName = ""
+                        reply.writeNoException()
+                        reply.writeInt(1)
+                    }
+                    PrivilegedHelperMain.TRANSACTION_GET_MICROPHONE_PRIVACY -> {
+                        data.enforceInterface(PrivilegedHelperMain.DESCRIPTOR)
+                        reply.writeNoException()
+                        reply.writeInt(if (simulatedMicMuted) 1 else 0)
+                    }
+                    PrivilegedHelperMain.TRANSACTION_SET_MICROPHONE_PRIVACY -> {
+                        data.enforceInterface(PrivilegedHelperMain.DESCRIPTOR)
+                        val muted = data.readInt() != 0
+                        simulatedMicMuted = muted
+                        micPrivacyWrites.add(muted)
                         reply.writeNoException()
                         reply.writeInt(1)
                     }
@@ -2101,5 +2118,50 @@ class SystemSettingsRepositoryTest {
             SystemSettingsRepository.OVERLAY_BLUR_MAX_PERCENT,
             secondRepo.overlayBlurPercent.value
         )
+    }
+
+    @Test
+    fun `microphoneEnabled syncs with helper privacy state, toggles cleanly, and migrates disabled by default`() {
+        // Simulate upgrading from a version prior to MICROPHONE while WIFI was enabled by user
+        val legacyKnown = QuickSettingTileId.entries
+            .filter { it != QuickSettingTileId.MICROPHONE }
+        val legacyDisabled = legacyKnown
+            .filter { !it.enabledByDefault && it != QuickSettingTileId.WIFI }
+        DirectBootPrefs.open(context, SystemSettingsRepository.PREFS_NAME).edit()
+            .putString("disabled_quick_tiles", legacyDisabled.joinToString(",") { it.key })
+            .putString("known_quick_tiles", legacyKnown.joinToString(",") { it.key })
+            .commit()
+
+        simulatedMicMuted = true
+        val repo = SystemSettingsRepository(context).also { it.register() }
+        fun awaitMicExecutor() {
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            Thread.sleep(60L)
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        }
+
+        awaitMicExecutor()
+        // Migration keeps user's WIFI enabled while newly introduced MICROPHONE defaults to disabled
+        assertFalse(QuickSettingTileId.WIFI in repo.disabledQuickTiles.value)
+        assertTrue(QuickSettingTileId.MICROPHONE in repo.disabledQuickTiles.value)
+        assertTrue(QuickSettingTileId.MICROPHONE in repo.quickTileOrder.value)
+        // Initial refresh synced muted=true -> microphoneEnabled=false
+        assertFalse(repo.microphoneEnabled.value)
+
+        // Toggle microphone ON (privacy muted=false)
+        repo.toggleMicrophone()
+        assertTrue(repo.microphoneEnabled.value)
+        awaitMicExecutor()
+        assertEquals(listOf(false), micPrivacyWrites)
+        assertFalse(simulatedMicMuted)
+
+        // Explicit mute (microphoneEnabled=false -> privacy muted=true)
+        repo.setMicrophoneEnabled(false)
+        assertFalse(repo.microphoneEnabled.value)
+        awaitMicExecutor()
+        assertEquals(listOf(false, true), micPrivacyWrites)
+        assertTrue(simulatedMicMuted)
+
+        repo.unregister()
     }
 }

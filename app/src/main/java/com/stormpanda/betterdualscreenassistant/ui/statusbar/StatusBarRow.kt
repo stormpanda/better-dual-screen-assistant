@@ -109,7 +109,8 @@ fun StatusBarRow(
     modifier: Modifier = Modifier,
     isRecording: Boolean = false,
     recordingElapsedText: String = "",
-    onStopRecordingClick: (() -> Unit)? = null
+    onStopRecordingClick: (() -> Unit)? = null,
+    isMicMuted: Boolean = false
 ) {
     val context = LocalContext.current
     val colors = LocalTccColors.current
@@ -331,6 +332,15 @@ fun StatusBarRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(spec.itemSpacing)
         ) {
+            if (isMicMuted) {
+                Image(
+                    painter = painterResource(id = tccDrawable(R.drawable.ic_qs_mic_off)),
+                    contentDescription = stringResource(R.string.status_cd_mic_muted),
+                    colorFilter = ColorFilter.tint(colors.primary),
+                    modifier = Modifier.size(spec.bluetoothIconSize)
+                )
+            }
+
             if (isBluetoothConnected) {
                 Image(
                     painter = painterResource(id = tccDrawable(R.drawable.ic_bluetooth)),

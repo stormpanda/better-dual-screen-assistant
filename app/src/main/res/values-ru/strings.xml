@@ -49,6 +49,7 @@
     <string name="hardware_label_pwr">PWR</string>
     <string name="hardware_label_ram">RAM</string>
     <string name="status_cd_bluetooth">Bluetooth</string>
+    <string name="status_cd_mic_muted">Микрофон отключён</string>
     <string name="status_cd_wifi">Wi-Fi</string>
 
     <!-- Overlay Stock Quick Toggles & Dialogs -->
@@ -197,6 +198,8 @@
     <string name="qs_tile_airplane_mode_desc">Отключать все радиомодули для экономии заряда</string>
     <string name="qs_tile_screen_cast_title">Трансляция экрана</string>
     <string name="qs_tile_screen_cast_desc">Беспроводная трансляция через Chromecast или Miracast, либо отключение активной трансляции</string>
+    <string name="qs_tile_microphone_title">Микрофон</string>
+    <string name="qs_tile_microphone_desc">Переключает системный доступ к микрофону (синхронизируется с Android)</string>
     <string name="qs_tile_touch_lock_title">Блокировка сенсора</string>
     <string name="qs_tile_touch_lock_desc">Отключать сенсорный ввод нижнего экрана, оставляя дисплей включённым</string>
     <string name="qs_tile_screenshot_title">Скриншот</string>
@@ -531,4 +534,8 @@
     <string name="settings_qs_third_party_empty_desc">Установите совместимый APK стороннего плагина, чтобы добавить сюда пользовательские переключатели.</string>
     <string name="settings_qs_third_party_tile_desc_format">%1$s • %2$s</string>
     <string name="settings_qs_third_party_plugin_disabled_desc">%1$s — плагин отключён в разделе «Настройки → Плагины»</string>
+    <string name="settings_broadcast_item_microphone_title">Микрофон</string>
+    <string name="settings_broadcast_item_microphone_desc">Действие: %1$s\nПараметры: mode = on | off | mute | unmute | toggle (по умолчанию: toggle)</string>
+    <string name="toast_microphone_enabled">Микрофон: ВКЛ</string>
+    <string name="toast_microphone_muted">Микрофон: ВЫКЛ</string>
 </resources>

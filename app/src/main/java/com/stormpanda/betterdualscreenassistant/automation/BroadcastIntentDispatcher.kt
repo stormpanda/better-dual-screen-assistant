@@ -39,6 +39,7 @@ class BroadcastIntentDispatcher(
         val controllerStyle: Int
         val triggerMode: Int
         val gamepadMouseMode: Boolean
+        val microphoneEnabled: Boolean
         val profile: DeviceProfile
 
         fun captureScreenshot(targetMode: Int, combineBothOverride: Boolean?)
@@ -54,6 +55,7 @@ class BroadcastIntentDispatcher(
         fun setControllerStyle(mode: Int)
         fun setTriggerMode(mode: Int)
         fun setGamepadMouseMode(enabled: Boolean)
+        fun setMicrophoneEnabled(enabled: Boolean)
         fun showToast(message: String)
         fun getString(resId: Int, vararg formatArgs: Any): String
         fun standardControllerLabel(): String
@@ -74,6 +76,7 @@ class BroadcastIntentDispatcher(
             BroadcastIntentContract.ACTION_CONTROLLER_STYLE -> handleControllerStyle(intent)
             BroadcastIntentContract.ACTION_TRIGGER_MODE -> handleTriggerMode(intent)
             BroadcastIntentContract.ACTION_MOUSE_MODE -> handleMouseMode(intent)
+            BroadcastIntentContract.ACTION_MICROPHONE -> handleMicrophone(intent)
             else -> false
         }
     }
@@ -362,6 +365,29 @@ class BroadcastIntentDispatcher(
         return true
     }
 
+    private fun handleMicrophone(intent: Intent): Boolean {
+        val rawMode = BroadcastIntentContract.getNormalizedStringExtra(
+            intent,
+            BroadcastIntentContract.EXTRA_MODE
+        )
+        val targetEnabled = when (rawMode) {
+            null, "toggle" -> !host.microphoneEnabled
+            "on", "unmute", "true", "1" -> true
+            "off", "mute", "false", "0" -> false
+            else -> return false
+        }
+        host.setMicrophoneEnabled(targetEnabled)
+        if (host.broadcastIntentsToastEnabled) {
+            val msgRes = if (targetEnabled) {
+                R.string.toast_microphone_enabled
+            } else {
+                R.string.toast_microphone_muted
+            }
+            host.showToast(host.getString(msgRes))
+        }
+        return true
+    }
+
     private fun parseScreenTarget(raw: String?): Int? = when (raw) {
         null, "both" -> SystemSettingsRepository.SCREENSHOT_TARGET_BOTH
         "top" -> SystemSettingsRepository.SCREENSHOT_TARGET_TOP
@@ -437,6 +463,9 @@ class BroadcastIntentDispatcher(
             override val gamepadMouseMode: Boolean
                 get() = repository.gamepadMouseMode.value
 
+            override val microphoneEnabled: Boolean
+                get() = repository.microphoneEnabled.value
+
             override val profile: DeviceProfile
                 get() = DeviceProfile.current(context)
 
@@ -496,6 +525,10 @@ class BroadcastIntentDispatcher(
 
             override fun setGamepadMouseMode(enabled: Boolean) {
                 repository.setGamepadMouseMode(enabled)
+            }
+
+            override fun setMicrophoneEnabled(enabled: Boolean) {
+                repository.setMicrophoneEnabled(enabled)
             }
 
             override fun showToast(message: String) {

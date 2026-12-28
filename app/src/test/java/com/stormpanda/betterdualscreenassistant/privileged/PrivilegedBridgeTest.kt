@@ -705,6 +705,120 @@ class PrivilegedBridgeTest {
         assertEquals(0, PrivilegedBridge.getPinScreenMode(context))
     }
 
+    @Test
+    fun `getMicrophonePrivacyEnabled and setMicrophonePrivacyEnabled use helper binder and shell fallback without spawning worker`() {
+        var micMuted = false
+        val helper = createMockHelperBinder { code, data, reply ->
+            when (code) {
+                PrivilegedHelperMain.TRANSACTION_GET_MICROPHONE_PRIVACY -> {
+                    data.enforceInterface(PrivilegedHelperMain.DESCRIPTOR)
+                    reply.writeNoException()
+                    reply.writeInt(if (micMuted) 1 else 0)
+                }
+                PrivilegedHelperMain.TRANSACTION_SET_MICROPHONE_PRIVACY -> {
+                    data.enforceInterface(PrivilegedHelperMain.DESCRIPTOR)
+                    micMuted = data.readInt() != 0
+                    reply.writeNoException()
+                    reply.writeInt(1)
+                }
+            }
+        }
+        setHelperBinder(helper)
+
+        assertEquals(false, PrivilegedBridge.getMicrophonePrivacyEnabled())
+        assertTrue(PrivilegedBridge.setMicrophonePrivacyEnabled(true))
+        assertTrue(micMuted)
+        assertEquals(true, PrivilegedBridge.getMicrophonePrivacyEnabled())
+        assertTrue(PrivilegedBridge.setMicrophonePrivacyEnabled(false))
+        assertFalse(micMuted)
+
+        // Disconnect helper binder -> falls back directly to PServerClient without spawning Java worker
+        setHelperBinder(null)
+        pServerCommands.clear()
+        pServerResponder = { cmd ->
+            when {
+                cmd == "dumpsys sensor_privacy" -> """
+                    users {
+                      id=0
+                      toggles {
+                        sensor=1
+                        is_enabled=true
+                        toggle_type=1
+                      }
+                    }
+                """.trimIndent()
+                else -> ""
+            }
+        }
+
+        assertEquals(true, PrivilegedBridge.getMicrophonePrivacyEnabled())
+        assertTrue(PrivilegedBridge.setMicrophonePrivacyEnabled(true))
+        assertTrue(PrivilegedBridge.setMicrophonePrivacyEnabled(false))
+        assertTrue(pServerCommands.contains("dumpsys sensor_privacy"))
+        assertTrue(pServerCommands.contains("cmd sensor_privacy enable 0 microphone"))
+        assertTrue(pServerCommands.contains("cmd sensor_privacy disable 0 microphone"))
+        // Ensure shell fallback did not attempt to spawn PrivilegedHelperMain
+        assertFalse(pServerCommands.any { it.contains("launch_helper.sh") || it.contains("app_process") })
+    }
+
+    @Test
+    fun `parseSensorPrivacyMicMuted parses Android 13, Android 16, multi-user, and malformed dumps`() {
+        // Android 13 style (is_enabled=true/false)
+        val android13Muted = """
+            users {
+              id=0
+              toggles {
+                sensor=2
+                is_enabled=false
+                toggle_type=1
+              }
+              toggles {
+                sensor=1
+                is_enabled=true
+                toggle_type=1
+              }
+            }
+        """.trimIndent()
+        assertEquals(true, PrivilegedBridge.parseSensorPrivacyMicMuted(android13Muted))
+
+        // Android 14-16 style (state_type=1 ENABLED, state_type=2 DISABLED)
+        val android16Unmuted = """
+            users {
+              user_id=0
+              toggles {
+                sensor=MICROPHONE
+                state_type=2
+                toggle_type=1
+              }
+            }
+            users {
+              user_id=10
+              toggles {
+                sensor=MICROPHONE
+                state_type=1
+                toggle_type=1
+              }
+            }
+        """.trimIndent()
+        assertEquals(false, PrivilegedBridge.parseSensorPrivacyMicMuted(android16Unmuted))
+
+        val android16Muted = """
+            users {
+              user_id=0
+              toggles {
+                sensor=1
+                state_type=ENABLED
+              }
+            }
+        """.trimIndent()
+        assertEquals(true, PrivilegedBridge.parseSensorPrivacyMicMuted(android16Muted))
+
+        // Empty / malformed outputs return null
+        assertEquals(null, PrivilegedBridge.parseSensorPrivacyMicMuted(null))
+        assertEquals(null, PrivilegedBridge.parseSensorPrivacyMicMuted(""))
+        assertEquals(null, PrivilegedBridge.parseSensorPrivacyMicMuted("unrelated dump output"))
+    }
+
     private fun awaitCondition(timeoutMs: Long = 1500L, predicate: () -> Boolean) {
         val deadline = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < deadline) {

@@ -2554,4 +2554,46 @@ class PrivilegedBinderProviderAndHelperTest {
         }
         return binder
     }
+
+    @Test
+    fun `HelperBinder handles TRANSACTION_GET_MICROPHONE_PRIVACY and TRANSACTION_SET_MICROPHONE_PRIVACY`() {
+        val helperBinder = createAuthorizedHelperBinder()
+        var currentMuted = false
+        helperBinder.microphonePrivacyStateOverride = { if (currentMuted) 1 else 0 }
+        helperBinder.setMicrophonePrivacyOverride = { muted ->
+            currentMuted = muted
+            true
+        }
+
+        val get1Data = Parcel.obtain().apply { writeInterfaceToken(PrivilegedHelperMain.DESCRIPTOR) }
+        val get1Reply = Parcel.obtain()
+        assertTrue(helperBinder.transact(PrivilegedHelperMain.TRANSACTION_GET_MICROPHONE_PRIVACY, get1Data, get1Reply, 0))
+        get1Reply.setDataPosition(0)
+        get1Reply.readException()
+        assertEquals(0, get1Reply.readInt())
+        get1Data.recycle()
+        get1Reply.recycle()
+
+        val setData = Parcel.obtain().apply {
+            writeInterfaceToken(PrivilegedHelperMain.DESCRIPTOR)
+            writeInt(1)
+        }
+        val setReply = Parcel.obtain()
+        assertTrue(helperBinder.transact(PrivilegedHelperMain.TRANSACTION_SET_MICROPHONE_PRIVACY, setData, setReply, 0))
+        setReply.setDataPosition(0)
+        setReply.readException()
+        assertEquals(1, setReply.readInt())
+        assertTrue(currentMuted)
+        setData.recycle()
+        setReply.recycle()
+
+        val get2Data = Parcel.obtain().apply { writeInterfaceToken(PrivilegedHelperMain.DESCRIPTOR) }
+        val get2Reply = Parcel.obtain()
+        assertTrue(helperBinder.transact(PrivilegedHelperMain.TRANSACTION_GET_MICROPHONE_PRIVACY, get2Data, get2Reply, 0))
+        get2Reply.setDataPosition(0)
+        get2Reply.readException()
+        assertEquals(1, get2Reply.readInt())
+        get2Data.recycle()
+        get2Reply.recycle()
+    }
 }

@@ -52,6 +52,7 @@
     <string name="hardware_label_pwr">功耗</string>
     <string name="hardware_label_ram">RAM</string>
     <string name="status_cd_bluetooth">蓝牙</string>
+    <string name="status_cd_mic_muted">麦克风已静音</string>
     <string name="status_cd_wifi">Wi-Fi</string>
 
     <!-- Overlay Stock Quick Toggles & Dialogs -->
@@ -194,6 +195,8 @@
     <string name="qs_tile_airplane_mode_desc">关闭无线通信以节省电量</string>
     <string name="qs_tile_screen_cast_title">投屏</string>
     <string name="qs_tile_screen_cast_desc">通过 Chromecast 或 Miracast 投屏，或断开当前连接</string>
+    <string name="qs_tile_microphone_title">麦克风</string>
+    <string name="qs_tile_microphone_desc">切换系统级麦克风权限（与 Android 麦克风开关同步）</string>
     <string name="qs_tile_touch_lock_title">触控锁定</string>
     <string name="qs_tile_touch_lock_desc">禁用下屏触控，保留画面显示</string>
     <string name="qs_tile_screenshot_title">截图</string>
@@ -557,6 +560,8 @@
     <string name="settings_broadcast_item_trigger_mode_desc">动作：%1$s\n参数：mode = analog | digital | both | cycle（默认 cycle）</string>
     <string name="settings_broadcast_item_mouse_mode_title">鼠标模式</string>
     <string name="settings_broadcast_item_mouse_mode_desc">动作：%1$s\n参数：mode = on | off | toggle（默认 toggle）</string>
+    <string name="settings_broadcast_item_microphone_title">麦克风</string>
+    <string name="settings_broadcast_item_microphone_desc">动作：%1$s\n参数：mode = on | off | mute | unmute | toggle（默认 toggle）</string>
 
     <!-- Broadcast Intent Runtime Toasts -->
     <string name="toast_recording_top_started">已开始录制上屏</string>
@@ -574,4 +579,6 @@
     <string name="toast_trigger_mode_changed">扳机模式：%1$s</string>
     <string name="toast_mouse_mode_enabled">鼠标模式已开启</string>
     <string name="toast_mouse_mode_disabled">鼠标模式已关闭</string>
+    <string name="toast_microphone_enabled">麦克风已开启</string>
+    <string name="toast_microphone_muted">麦克风已静音</string>
 </resources>

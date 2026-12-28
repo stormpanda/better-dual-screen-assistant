@@ -2,6 +2,7 @@ package com.stormpanda.betterdualscreenassistant.automation
 
 import android.content.Context
 import android.content.Intent
+import com.stormpanda.betterdualscreenassistant.R
 import androidx.test.core.app.ApplicationProvider
 import com.stormpanda.betterdualscreenassistant.system.DeviceProfile
 import com.stormpanda.betterdualscreenassistant.system.SystemSettingsRepository
@@ -43,6 +44,8 @@ class BroadcastIntentDispatcherTest {
         override val triggerMode: Int get() = currentTriggerMode
         var currentGamepadMouseMode: Boolean = false
         override val gamepadMouseMode: Boolean get() = currentGamepadMouseMode
+        var currentMicrophoneEnabled: Boolean = true
+        override val microphoneEnabled: Boolean get() = currentMicrophoneEnabled
         override var profile: DeviceProfile = DeviceProfile.AYN_THOR
 
         val screenshotCalls = mutableListOf<Pair<Int, Boolean?>>()
@@ -58,6 +61,7 @@ class BroadcastIntentDispatcherTest {
         val controllerStyleCalls = mutableListOf<Int>()
         val triggerModeCalls = mutableListOf<Int>()
         val mouseModeCalls = mutableListOf<Boolean>()
+        val microphoneCalls = mutableListOf<Boolean>()
         val toasts = mutableListOf<String>()
 
         override fun captureScreenshot(targetMode: Int, combineBothOverride: Boolean?) {
@@ -129,6 +133,11 @@ class BroadcastIntentDispatcherTest {
         override fun setGamepadMouseMode(enabled: Boolean) {
             mouseModeCalls.add(enabled)
             currentGamepadMouseMode = enabled
+        }
+
+        override fun setMicrophoneEnabled(enabled: Boolean) {
+            microphoneCalls.add(enabled)
+            currentMicrophoneEnabled = enabled
         }
 
         override fun showToast(message: String) {
@@ -476,7 +485,74 @@ class BroadcastIntentDispatcherTest {
         assertTrue(dispatcher.dispatch(Intent(BroadcastIntentContract.ACTION_CONTROLLER_STYLE)))
         assertTrue(dispatcher.dispatch(Intent(BroadcastIntentContract.ACTION_TRIGGER_MODE)))
         assertTrue(dispatcher.dispatch(Intent(BroadcastIntentContract.ACTION_MOUSE_MODE)))
+        assertTrue(dispatcher.dispatch(Intent(BroadcastIntentContract.ACTION_MICROPHONE)))
         assertTrue(host.toasts.isEmpty())
+    }
+
+    @Test
+    fun `ACTION_MICROPHONE supports toggle, on, off, mute, unmute and ignores invalid modes`() {
+        host.currentMicrophoneEnabled = true
+
+        // Default (no mode) toggles ON -> OFF (muted)
+        assertTrue(dispatcher.dispatch(Intent(BroadcastIntentContract.ACTION_MICROPHONE)))
+        assertEquals(listOf(false), host.microphoneCalls)
+        assertEquals(listOf(context.getString(R.string.toast_microphone_muted)), host.toasts)
+
+        // Explicit unmute -> ON
+        assertTrue(
+            dispatcher.dispatch(
+                Intent(BroadcastIntentContract.ACTION_MICROPHONE).apply {
+                    putExtra(BroadcastIntentContract.EXTRA_MODE, "unmute")
+                }
+            )
+        )
+        assertEquals(listOf(false, true), host.microphoneCalls)
+        assertEquals(context.getString(R.string.toast_microphone_enabled), host.toasts.last())
+
+        // Explicit mute -> OFF
+        assertTrue(
+            dispatcher.dispatch(
+                Intent(BroadcastIntentContract.ACTION_MICROPHONE).apply {
+                    putExtra(BroadcastIntentContract.EXTRA_MODE, "mute")
+                }
+            )
+        )
+        assertEquals(listOf(false, true, false), host.microphoneCalls)
+
+        // Explicit on -> ON
+        assertTrue(
+            dispatcher.dispatch(
+                Intent(BroadcastIntentContract.ACTION_MICROPHONE).apply {
+                    putExtra(BroadcastIntentContract.EXTRA_MODE, "on")
+                }
+            )
+        )
+        assertEquals(listOf(false, true, false, true), host.microphoneCalls)
+
+        // Explicit off -> OFF
+        assertTrue(
+            dispatcher.dispatch(
+                Intent(BroadcastIntentContract.ACTION_MICROPHONE).apply {
+                    putExtra(BroadcastIntentContract.EXTRA_MODE, "off")
+                }
+            )
+        )
+        assertEquals(listOf(false, true, false, true, false), host.microphoneCalls)
+
+        // Invalid mode is rejected without modifying state
+        assertFalse(
+            dispatcher.dispatch(
+                Intent(BroadcastIntentContract.ACTION_MICROPHONE).apply {
+                    putExtra(BroadcastIntentContract.EXTRA_MODE, "invalid")
+                }
+            )
+        )
+        assertEquals(5, host.microphoneCalls.size)
+
+        // Locked screen rejects ACTION_MICROPHONE
+        host.isKeyguardLocked = true
+        assertFalse(dispatcher.dispatch(Intent(BroadcastIntentContract.ACTION_MICROPHONE)))
+        assertEquals(5, host.microphoneCalls.size)
     }
 
     @Test

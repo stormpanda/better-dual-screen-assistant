@@ -93,8 +93,14 @@ object PrivilegedHelperMain {
     const val TRANSACTION_REASSERT_OS_THEME_IF_NEEDED = IBinder.FIRST_CALL_TRANSACTION + 33
     const val TRANSACTION_SET_FPS_TRACKING_ACTIVE = IBinder.FIRST_CALL_TRANSACTION + 34
     const val TRANSACTION_SET_DEVICE_INTERACTIVE = IBinder.FIRST_CALL_TRANSACTION + 35
+    const val TRANSACTION_GET_MICROPHONE_PRIVACY = IBinder.FIRST_CALL_TRANSACTION + 36
+    const val TRANSACTION_SET_MICROPHONE_PRIVACY = IBinder.FIRST_CALL_TRANSACTION + 37
 
-    const val HELPER_PROTOCOL_VERSION = 32
+    const val HELPER_PROTOCOL_VERSION = 33
+    private const val SENSOR_PRIVACY_MICROPHONE = 1
+    private const val SENSOR_PRIVACY_TOGGLE_TYPE_SOFTWARE = 1
+    private const val SENSOR_PRIVACY_SOURCE_QS_TILE = 1
+    private const val SENSOR_PRIVACY_USER_SYSTEM = 0
     const val OS_THEME_REASSERT_HEALTHY = 0
     const val OS_THEME_REASSERT_REASSERTED = 1
     const val OS_THEME_REASSERT_INACTIVE = 2
@@ -594,6 +600,8 @@ object PrivilegedHelperMain {
         internal var screenshotCaptureOverride: ((Int, String, String, String) -> Boolean)? = null
         internal var screenCastStateOverride: (() -> HelperCastStatus)? = null
         internal var disconnectScreenCastOverride: (() -> Boolean)? = null
+        internal var microphonePrivacyStateOverride: (() -> Int)? = null
+        internal var setMicrophonePrivacyOverride: ((Boolean) -> Boolean)? = null
         internal var commitOsThemeOverlaysOverride: ((Array<String>, IntArray) -> Boolean)? = null
         internal var androidOverlayInfosOverride: (() -> List<OverlayStackEntry>?)? = null
         internal var elapsedRealtimeProvider: () -> Long = { SystemClock.elapsedRealtime() }
@@ -1541,6 +1549,29 @@ object PrivilegedHelperMain {
                         val interactive = data.readInt() != 0
                         setDeviceInteractiveInternal(interactive)
                         reply?.writeNoException()
+                        true
+                    }
+                    TRANSACTION_GET_MICROPHONE_PRIVACY -> {
+                        val callingToken = Binder.clearCallingIdentity()
+                        val state = try {
+                            getMicrophonePrivacyEnabledInternal()
+                        } finally {
+                            Binder.restoreCallingIdentity(callingToken)
+                        }
+                        reply?.writeNoException()
+                        reply?.writeInt(state)
+                        true
+                    }
+                    TRANSACTION_SET_MICROPHONE_PRIVACY -> {
+                        val muted = data.readInt() != 0
+                        val callingToken = Binder.clearCallingIdentity()
+                        val ok = try {
+                            setMicrophonePrivacyEnabledInternal(muted)
+                        } finally {
+                            Binder.restoreCallingIdentity(callingToken)
+                        }
+                        reply?.writeNoException()
+                        reply?.writeInt(if (ok) 1 else 0)
                         true
                     }
                     else -> super.onTransact(code, data, reply, flags)
@@ -3956,6 +3987,107 @@ object PrivilegedHelperMain {
                 routerProxy = mediaRouter2Manager,
                 fallbackRouterProxy = mediaRouterServiceProxy
             )
+        }
+
+        private fun resolveSensorPrivacyManagerProxy(): Any? {
+            return try {
+                val binder = getServiceMethod.invoke(null, "sensor_privacy") as? IBinder ?: return null
+                val stubClass = Class.forName("android.hardware.ISensorPrivacyManager\$Stub")
+                stubClass.getMethod("asInterface", IBinder::class.java).invoke(null, binder)
+            } catch (t: Throwable) {
+                Log.w(TAG, "Failed to resolve ISensorPrivacyManager", t)
+                null
+            }
+        }
+
+        private fun getMicrophonePrivacyEnabledInternal(): Int {
+            microphonePrivacyStateOverride?.let { return it() }
+            val proxy = resolveSensorPrivacyManagerProxy() ?: return -1
+            val cls = proxy.javaClass
+            try {
+                val combined = cls.getMethod(
+                    "isCombinedToggleSensorPrivacyEnabled",
+                    Int::class.javaPrimitiveType
+                )
+                val muted = combined.invoke(proxy, SENSOR_PRIVACY_MICROPHONE) as? Boolean
+                if (muted != null) return if (muted) 1 else 0
+            } catch (_: NoSuchMethodException) {
+            } catch (t: Throwable) {
+                Log.w(TAG, "isCombinedToggleSensorPrivacyEnabled failed", t)
+            }
+            try {
+                val twoArg = cls.getMethod(
+                    "isToggleSensorPrivacyEnabled",
+                    Int::class.javaPrimitiveType,
+                    Int::class.javaPrimitiveType
+                )
+                val muted = twoArg.invoke(
+                    proxy,
+                    SENSOR_PRIVACY_TOGGLE_TYPE_SOFTWARE,
+                    SENSOR_PRIVACY_MICROPHONE
+                ) as? Boolean
+                if (muted != null) return if (muted) 1 else 0
+            } catch (_: NoSuchMethodException) {
+            } catch (t: Throwable) {
+                Log.w(TAG, "isToggleSensorPrivacyEnabled(int, int) failed", t)
+            }
+            try {
+                val oneArg = cls.getMethod(
+                    "isToggleSensorPrivacyEnabled",
+                    Int::class.javaPrimitiveType
+                )
+                val muted = oneArg.invoke(proxy, SENSOR_PRIVACY_MICROPHONE) as? Boolean
+                if (muted != null) return if (muted) 1 else 0
+            } catch (t: Throwable) {
+                Log.w(TAG, "isToggleSensorPrivacyEnabled(int) failed", t)
+            }
+            return -1
+        }
+
+        private fun setMicrophonePrivacyEnabledInternal(muted: Boolean): Boolean {
+            setMicrophonePrivacyOverride?.let { return it(muted) }
+            val proxy = resolveSensorPrivacyManagerProxy() ?: return false
+            val cls = proxy.javaClass
+            try {
+                val forProfileGroup = cls.getMethod(
+                    "setToggleSensorPrivacyForProfileGroup",
+                    Int::class.javaPrimitiveType,
+                    Int::class.javaPrimitiveType,
+                    Int::class.javaPrimitiveType,
+                    Boolean::class.javaPrimitiveType
+                )
+                forProfileGroup.invoke(
+                    proxy,
+                    SENSOR_PRIVACY_USER_SYSTEM,
+                    SENSOR_PRIVACY_SOURCE_QS_TILE,
+                    SENSOR_PRIVACY_MICROPHONE,
+                    muted
+                )
+                return true
+            } catch (_: NoSuchMethodException) {
+            } catch (t: Throwable) {
+                Log.w(TAG, "setToggleSensorPrivacyForProfileGroup failed", t)
+            }
+            return try {
+                val direct = cls.getMethod(
+                    "setToggleSensorPrivacy",
+                    Int::class.javaPrimitiveType,
+                    Int::class.javaPrimitiveType,
+                    Int::class.javaPrimitiveType,
+                    Boolean::class.javaPrimitiveType
+                )
+                direct.invoke(
+                    proxy,
+                    SENSOR_PRIVACY_USER_SYSTEM,
+                    SENSOR_PRIVACY_SOURCE_QS_TILE,
+                    SENSOR_PRIVACY_MICROPHONE,
+                    muted
+                )
+                true
+            } catch (t: Throwable) {
+                Log.w(TAG, "setToggleSensorPrivacy failed", t)
+                false
+            }
         }
 
         private fun writeScreenCastStatusToParcel(

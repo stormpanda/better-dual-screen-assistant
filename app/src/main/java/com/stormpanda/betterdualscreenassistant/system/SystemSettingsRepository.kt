@@ -221,6 +221,7 @@ class SystemSettingsRepository(private val context: Context) {
         private const val OS_THEME_SYNC_DEBOUNCE_MS = 650L
         private const val OS_THEME_OVERLAY_REASSERT_DEBOUNCE_MS = 120L
         internal const val REFRESH_RATE_WRITE_SETTLE_DELAY_MS = 220L
+        private const val MIC_STATE_SETTLE_MS = 600L
 
         private val MEGINGIARD_RELEASE_THEME_URI: Uri =
             Uri.parse("content://com.stormpanda.megingiard.provider/theme")
@@ -258,6 +259,9 @@ class SystemSettingsRepository(private val context: Context) {
             allowCoreThreadTimeOut(true)
         }
     private val castStateEpoch = java.util.concurrent.atomic.AtomicInteger(0)
+    private val micStateEpoch = java.util.concurrent.atomic.AtomicLong(0L)
+    @Volatile
+    private var micSettleUntilElapsedMs: Long = 0L
 
     @Volatile
     private var castDisconnectSettleUntilElapsedMs: Long = 0L
@@ -668,6 +672,9 @@ class SystemSettingsRepository(private val context: Context) {
 
     private val _screenCastState = MutableStateFlow(ScreenCastState())
     val screenCastState: StateFlow<ScreenCastState> = _screenCastState.asStateFlow()
+
+    private val _microphoneEnabled = MutableStateFlow(true)
+    val microphoneEnabled: StateFlow<Boolean> = _microphoneEnabled.asStateFlow()
 
     // Tools Toggles
     private val _touchLockEnabled = MutableStateFlow(false)
@@ -1519,6 +1526,7 @@ class SystemSettingsRepository(private val context: Context) {
         _dndEnabled.value = readDndEnabled()
         _airplaneModeEnabled.value = readAirplaneModeEnabled()
         refreshScreenCastStateAsync()
+        refreshMicrophoneEnabledAsync()
         _triggerMode.value = getInt(KEY_TRIGGER_INPUT_MODE, TRIGGER_MODE_BOTH)
         _chargeLimit80.value = getInt(KEY_CHARGE_LIMIT_80, 0) == 1
         _gamepadMouseMode.value = getInt(KEY_GAMEPAD_MOUSE_MODE, 0) == 1
@@ -3283,6 +3291,40 @@ class SystemSettingsRepository(private val context: Context) {
                 wait = false
             )
         }
+    }
+
+    fun refreshMicrophoneEnabledAsync() {
+        val epochSnapshot = micStateEpoch.get()
+        themeSyncExecutor.execute {
+            if (epochSnapshot != micStateEpoch.get()) return@execute
+            val muted = PrivilegedBridge.getMicrophonePrivacyEnabled() ?: return@execute
+            mainHandler.post {
+                if (epochSnapshot != micStateEpoch.get()) return@post
+                if (SystemClock.elapsedRealtime() < micSettleUntilElapsedMs) return@post
+                _microphoneEnabled.value = !muted
+            }
+        }
+    }
+
+    fun setMicrophoneEnabled(enabled: Boolean) {
+        val epochSnapshot = micStateEpoch.incrementAndGet()
+        micSettleUntilElapsedMs = SystemClock.elapsedRealtime() + MIC_STATE_SETTLE_MS
+        _microphoneEnabled.value = enabled
+        themeSyncExecutor.execute {
+            val ok = PrivilegedBridge.setMicrophonePrivacyEnabled(!enabled)
+            if (!ok) {
+                val actualMuted = PrivilegedBridge.getMicrophonePrivacyEnabled() ?: return@execute
+                mainHandler.post {
+                    if (epochSnapshot == micStateEpoch.get()) {
+                        _microphoneEnabled.value = !actualMuted
+                    }
+                }
+            }
+        }
+    }
+
+    fun toggleMicrophone() {
+        setMicrophoneEnabled(!_microphoneEnabled.value)
     }
 
     fun swapScreens(): Boolean {

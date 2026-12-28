@@ -49,6 +49,7 @@
     <string name="hardware_label_pwr">전력</string>
     <string name="hardware_label_ram">RAM</string>
     <string name="status_cd_bluetooth">블루투스</string>
+    <string name="status_cd_mic_muted">마이크 음소거됨</string>
     <string name="status_cd_wifi">Wi-Fi</string>
 
     <!-- Overlay Stock Quick Toggles & Dialogs -->
@@ -191,6 +192,8 @@
     <string name="qs_tile_airplane_mode_desc">모든 무선 통신을 꺼서 배터리 절약</string>
     <string name="qs_tile_screen_cast_title">화면 전송</string>
     <string name="qs_tile_screen_cast_desc">크롬캐스트/미라캐스트로 화면 전송 또는 연결 끊기</string>
+    <string name="qs_tile_microphone_title">마이크</string>
+    <string name="qs_tile_microphone_desc">시스템 전체 마이크 액세스 전환 (Android 마이크 액세스와 동기화)</string>
     <string name="qs_tile_touch_lock_title">터치 잠금</string>
     <string name="qs_tile_touch_lock_desc">아래 화면은 켜 둔 채 터치만 차단</string>
     <string name="qs_tile_screenshot_title">스크린샷</string>
@@ -513,4 +516,8 @@
     <string name="settings_qs_third_party_empty_desc">호환되는 서드파티 플러그인 APK를 설치하면 여기에 토글이 추가됩니다.</string>
     <string name="settings_qs_third_party_tile_desc_format">%1$s • %2$s</string>
     <string name="settings_qs_third_party_plugin_disabled_desc">%1$s — 설정 → 플러그인에서 꺼져 있음</string>
+    <string name="settings_broadcast_item_microphone_title">마이크</string>
+    <string name="settings_broadcast_item_microphone_desc">작업: %1$s\n추가값: mode = on | off | mute | unmute | toggle (기본값: toggle)</string>
+    <string name="toast_microphone_enabled">마이크: 켜짐</string>
+    <string name="toast_microphone_muted">마이크: 음소거됨</string>
 </resources>

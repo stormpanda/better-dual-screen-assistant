@@ -49,6 +49,7 @@
     <string name="hardware_label_pwr">功耗</string>
     <string name="hardware_label_ram">RAM</string>
     <string name="status_cd_bluetooth">藍牙</string>
+    <string name="status_cd_mic_muted">麥克風已靜音</string>
     <string name="status_cd_wifi">Wi-Fi</string>
 
     <!-- Overlay Stock Quick Toggles & Dialogs -->
@@ -191,6 +192,8 @@
     <string name="qs_tile_airplane_mode_desc">關閉所有無線通訊以節省電力</string>
     <string name="qs_tile_screen_cast_title">螢幕投放</string>
     <string name="qs_tile_screen_cast_desc">透過 Chromecast 或 Miracast 無線投放畫面，或中斷目前的投放連線</string>
+    <string name="qs_tile_microphone_title">麥克風</string>
+    <string name="qs_tile_microphone_desc">切換系統層級麥克風存取權限（與 Android 麥克風開關同步）</string>
     <string name="qs_tile_touch_lock_title">觸控鎖定</string>
     <string name="qs_tile_touch_lock_desc">停用下螢幕觸控輸入並維持畫面顯示</string>
     <string name="qs_tile_screenshot_title">螢幕擷取</string>
@@ -513,4 +516,8 @@
     <string name="settings_qs_third_party_empty_desc">安裝相容的第三方外掛 APK 即可在此新增自訂圖塊。</string>
     <string name="settings_qs_third_party_tile_desc_format">%1$s • %2$s</string>
     <string name="settings_qs_third_party_plugin_disabled_desc">%1$s — 外掛已於「設定 → 外掛」中停用</string>
+    <string name="settings_broadcast_item_microphone_title">麥克風</string>
+    <string name="settings_broadcast_item_microphone_desc">動作：%1$s\n參數：mode = on | off | mute | unmute | toggle（預設 toggle）</string>
+    <string name="toast_microphone_enabled">麥克風：開啟</string>
+    <string name="toast_microphone_muted">麥克風：已靜音</string>
 </resources>
