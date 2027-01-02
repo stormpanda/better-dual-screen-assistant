@@ -33,7 +33,7 @@ import java.util.concurrent.ConcurrentHashMap
 class SettingsBridgeProvider : ContentProvider() {
 
     companion object {
-        const val AUTHORITY = "com.stormpanda.betterdualscreenassistant.settingsbridge"
+        val AUTHORITY: String = "${com.stormpanda.betterdualscreenassistant.BuildConfig.APPLICATION_ID}.settingsbridge"
         val URI: Uri = Uri.parse("content://$AUTHORITY")
 
         const val METHOD_GET_SNAPSHOT = "get_snapshot"
