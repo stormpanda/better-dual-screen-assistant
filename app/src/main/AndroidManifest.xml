@@ -148,7 +148,7 @@
 
         <provider
             android:name=".plugin.BdsaPluginProvider"
-            android:authorities="com.stormpanda.betterdualscreenassistant.plugin"
+            android:authorities="${applicationId}.plugin"
             android:directBootAware="true"
             android:enabled="true"
             android:exported="true"
@@ -156,7 +156,7 @@
 
         <provider
             android:name=".settings.SettingsBridgeProvider"
-            android:authorities="com.stormpanda.betterdualscreenassistant.settingsbridge"
+            android:authorities="${applicationId}.settingsbridge"
             android:directBootAware="true"
             android:enabled="true"
             android:exported="false" />

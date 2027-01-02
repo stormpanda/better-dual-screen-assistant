@@ -1,6 +1,7 @@
 package com.stormpanda.betterdualscreenassistant.plugin
 
 import android.net.Uri
+import com.stormpanda.betterdualscreenassistant.BuildConfig
 import com.stormpanda.betterdualscreenassistant.system.DeviceProfile
 
 /**
@@ -32,7 +33,7 @@ object BdsaPluginContract {
     const val ACTION_TILE_REFRESH = "com.stormpanda.betterdualscreenassistant.action.TILE_REFRESH"
 
     /** Exported ContentProvider authority for plugin -> BDSA calls. */
-    const val PROVIDER_AUTHORITY = "com.stormpanda.betterdualscreenassistant.plugin"
+    val PROVIDER_AUTHORITY: String = "${BuildConfig.APPLICATION_ID}.plugin"
     val CONTENT_URI: Uri = Uri.parse("content://$PROVIDER_AUTHORITY")
 
     // ContentProvider call() methods
