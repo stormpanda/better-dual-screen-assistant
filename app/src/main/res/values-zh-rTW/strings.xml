@@ -522,4 +522,61 @@
     <string name="settings_broadcast_item_microphone_desc">動作：%1$s\n參數：mode = on | off | mute | unmute | toggle（預設 toggle）</string>
     <string name="toast_microphone_enabled">麥克風：開啟</string>
     <string name="toast_microphone_muted">麥克風：已靜音</string>
+    <string name="tip_content_text_retroid_short_only">副螢幕關閉時，可連按兩下 Home 鍵喚醒螢幕。</string>
+    <string name="tip_content_text_retroid_long_only">副螢幕關閉時，可長按 Home 鍵喚醒螢幕。</string>
+    <string name="tip_content_text_hw_wake_disabled">硬體喚醒捷徑已停用。請在主螢幕開啟 %1$s，或發送廣播 Intent 來喚醒副螢幕。</string>
+    <string name="settings_hw_short_press_title_ayn">AYN 鍵短按</string>
+    <string name="settings_hw_short_press_desc_ayn">按下實體 AYN 鍵以切換 %1$s 或喚醒副螢幕</string>
+    <string name="settings_hw_long_press_title_ayn">AYN 鍵長按</string>
+    <string name="settings_hw_long_press_desc_ayn">長按實體 AYN 鍵以關閉副螢幕</string>
+    <string name="settings_hw_short_press_title_retroid">Home 鍵連按兩下</string>
+    <string name="settings_hw_short_press_desc_retroid">連按兩下 Home 鍵以切換 %1$s 或喚醒副螢幕</string>
+    <string name="settings_hw_long_press_title_retroid">Home 鍵長按</string>
+    <string name="settings_hw_long_press_desc_retroid">長按 Home 鍵以開啟或關閉副螢幕</string>
+    <string name="settings_cat_broadcast_intents">廣播 Intent 自動化</string>
+    <string name="settings_broadcast_info_title">外部自動化（選用）</string>
+    <string name="settings_broadcast_info_desc">允許 Key Mapper、Tasker、MacroDroid 或 ADB 等自動化工具透過 Android 廣播 Intent 觸發雙螢幕動作。預設為停用；裝置休眠或鎖定時會封鎖所有外部 Intent，且螢幕截圖與螢幕錄影一律會顯示提示訊息以確保隱私。</string>
+    <string name="settings_broadcast_enable_title">啟用廣播 Intent</string>
+    <string name="settings_broadcast_enable_desc">在助手服務執行期間動態監聽下方 11 項 BDSA 廣播動作</string>
+    <string name="settings_broadcast_toast_title">顯示提示訊息回饋</string>
+    <string name="settings_broadcast_toast_desc">觸發顯示與硬體 Intent 時顯示確認提示（螢幕截圖與螢幕錄影一律顯示）</string>
+    <string name="settings_broadcast_section_capture">截圖與錄影</string>
+    <string name="settings_broadcast_section_display">雙螢幕顯示與焦點</string>
+    <string name="settings_broadcast_section_hardware">掌機硬體與遊戲控制</string>
+    <string name="settings_broadcast_action_copy">複製</string>
+    <string name="settings_broadcast_copied_toast">已複製 %1$s</string>
+    <string name="settings_broadcast_item_screenshot_title">螢幕截圖</string>
+    <string name="settings_broadcast_item_screenshot_desc">動作：%1$s\n參數：target = top | bottom | both（預設 both）、combine = true | false（選用覆寫）</string>
+    <string name="settings_broadcast_item_screen_record_title">螢幕錄影</string>
+    <string name="settings_broadcast_item_screen_record_desc">動作：%1$s\n參數：action = start | stop | toggle（預設 toggle）、target = top | bottom | both（預設 both）</string>
+    <string name="settings_broadcast_item_display_mode_title">顯示模式</string>
+    <string name="settings_broadcast_item_display_mode_desc">動作：%1$s\n參數：mode = dual | top_only | bottom_only | toggle_top | toggle_bottom</string>
+    <string name="settings_broadcast_item_swap_screens_title">交換螢幕畫面</string>
+    <string name="settings_broadcast_item_swap_screens_desc">動作：%1$s\n參數：無（交換目前主副螢幕的應用程式）</string>
+    <string name="settings_broadcast_item_overlay_title">浮動面板控制</string>
+    <string name="settings_broadcast_item_overlay_desc">動作：%1$s\n參數：action = toggle | show | hide（預設 toggle）、tab = mode | settings（選用）</string>
+    <string name="settings_broadcast_item_brightness_title">個別螢幕亮度</string>
+    <string name="settings_broadcast_item_brightness_desc">動作：%1$s\n參數：display = top | bottom | both（預設 both）、value = 0–100、delta = ±整數，或 direction = up | down 搭配 step（預設 10）</string>
+    <string name="settings_broadcast_item_controller_style_title">手把模式</string>
+    <string name="settings_broadcast_item_controller_style_desc">動作：%1$s\n參數：mode = xbox | standard（%2$s） | disabled | cycle（預設 cycle）</string>
+    <string name="settings_broadcast_item_trigger_mode_title">扳機鍵模式</string>
+    <string name="settings_broadcast_item_trigger_mode_desc">動作：%1$s\n參數：mode = analog | digital | both | cycle（預設 cycle）</string>
+    <string name="settings_broadcast_item_mouse_mode_title">滑鼠模式</string>
+    <string name="settings_broadcast_item_mouse_mode_desc">動作：%1$s\n參數：mode = on | off | toggle（預設 toggle）</string>
+    <string name="toast_recording_top_started">已開始錄製上螢幕</string>
+    <string name="toast_recording_bottom_started">已開始錄製下螢幕</string>
+    <string name="toast_recording_both_started">已開始錄製雙螢幕</string>
+    <string name="toast_recording_already_active">螢幕錄影已在進行中</string>
+    <string name="toast_display_mode_dual">顯示模式：雙螢幕</string>
+    <string name="toast_display_mode_top_only">顯示模式：僅上螢幕</string>
+    <string name="toast_display_mode_bottom_only">顯示模式：僅下螢幕</string>
+    <string name="toast_brightness_top">上螢幕亮度：%1$d%%</string>
+    <string name="toast_brightness_bottom">下螢幕亮度：%1$d%%</string>
+    <string name="toast_brightness_both">亮度：%1$d%%</string>
+    <string name="toast_brightness_both_split">亮度：上螢幕 %1$d%% ／ 下螢幕 %2$d%%</string>
+    <string name="toast_controller_style_changed">手把模式：%1$s</string>
+    <string name="toast_trigger_mode_changed">扳機鍵模式：%1$s</string>
+    <string name="toast_mouse_mode_enabled">滑鼠模式：開啟</string>
+    <string name="toast_mouse_mode_disabled">滑鼠模式：關閉</string>
+</resources>
 </resources>
